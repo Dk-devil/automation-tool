@@ -1,0 +1,441 @@
+Comparison Enhancements Report
+==============================
+
+Scope
+-----
+This report summarizes the comparison/page-mapping changes made during this chat.
+The main goal was to keep the old comparison behavior stable, while adding a
+separate enhanced path for table-only and raw size-line recovery.
+
+
+1. extraction_model/comparison/comparator.py
+--------------------------------------------
+
+New helper: _size_map_total(size_map)
+Purpose:
+- Sums all quantities in a size map.
+- Used to check whether extracted size rows match the expected ordered quantity.
+
+Example:
+- {"M": 100, "S": 100} -> 200
+
+
+New helper: _page_expected_ordered_qty(page)
+Purpose:
+- Reads ordered quantity from a page's kv_display, kv_normalized, or anchor_values.
+- Gives the size extractor a target total for selecting the correct line-item block.
+
+Why added:
+- PDF pages sometimes contain multiple size blocks merged together.
+- Expected quantity lets us choose the block that belongs to the current PO/page.
+
+
+New helper: _row_seq_value(row)
+Purpose:
+- Finds the row's Seq value, even if key casing/format differs.
+
+Why added:
+- AD line-item tables restart with Seq = 1 for a new block.
+- This is used to split mixed size tables.
+
+
+New helper: _row_has_size_qty_signal(row)
+Purpose:
+- Detects whether a row is part of a size/quantity table.
+- Looks for size tokens, qty keys, ordered quantity, entered quantity, or stacked numeric rows.
+
+Why added:
+- Some PDF tables are normal rows:
+  {"Seq": "1", "Size": "M", "Ordered Qty": "100"}
+- Some are stacked/raw rows:
+  "1 100 100"
+  "SIZE : M"
+
+
+New helper: _split_size_table_segments(tables)
+Purpose:
+- Splits a mixed table into smaller segments whenever Seq restarts at 1.
+
+Why added:
+- One extracted PDF table contained multiple line-item blocks together, for example:
+  M/S total 200
+  3XL/L/M/S/XL/XS/XXL total 700
+  M/S/XS total 300
+  M total 100
+- Without splitting, comparison collected all sizes and gave false mismatches.
+
+
+New helper: _select_size_tables_by_expected_qty(tables, expected_qty, allow_duplicate_sizes=False)
+Purpose:
+- Chooses the table segment whose size total equals the current page ordered quantity.
+
+Why added:
+- For PO 906100 expected quantity was 200.
+- The raw table contained 700 total mixed rows.
+- This function selected only {"M": 100, "S": 100}.
+
+
+New helper: _find_size_tables_by_expected_qty(pages, idx, expected_qty, allow_duplicate_sizes=False)
+Purpose:
+- If the current mapped page has no size rows, searches nearby pages on the same side
+  for a size segment with the same expected total.
+
+Why added:
+- Some PDF size rows were stored on a nearby page/table after extraction.
+- Example: page_9/page_10 had expected qty 300 but no normal table rows.
+- The size rows were inside a nearby mixed table, so fallback found:
+  {"M": 100, "S": 100, "XS": 100}
+
+
+Enhanced existing function: _extract_stacked_seq_size_qty_map(tables)
+Purpose:
+- Parses stacked PDF rows like:
+  1 100 100
+  SIZE : 3XL
+
+Why added:
+- Camelot stream output sometimes stores qty row and size row separately.
+- Before this, File A size map became empty even though raw PDF had sizes.
+
+
+Enhanced existing function: _extract_size_qty_map(tables, allow_duplicate_sizes=False)
+Purpose:
+- Now calls:
+  - _extract_horizontal_size_qty_map
+  - _extract_stacked_seq_size_qty_map
+  - existing row-based size parsing
+
+Why added:
+- Supports normal tables, horizontal tables, and raw stacked AD tables.
+
+
+Enhanced existing function: _tables_for_size_compare(pages, idx, nike_line_block=False)
+Purpose:
+- Old behavior:
+  - Used only page["tables"].
+- New behavior:
+  - Still starts with page["tables"] to preserve old comparison behavior.
+  - If total does not match expected ordered qty, filters to the correct segment.
+  - If no sizes are found, checks page["supplemental_tables"] only for size recovery.
+  - If still no sizes, searches nearby pages for a matching expected quantity segment.
+
+Important design point:
+- supplemental_tables are NOT used for KV mapping or attribute comparison.
+- They are only used as a size-line fallback.
+- This keeps old comparison behavior stable.
+
+
+2. extraction_model/comparison/page_builder.py
+----------------------------------------------
+
+Important mapping decision: KV pairs vs table entries
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The comparison page builder now supports two possible anchor sources:
+
+1. KV pair based mapping
+   - Uses payload["kv_pairs"] / pdf_kv_pairs.
+   - This is the old/default mapping path.
+   - If KV pairs contain good anchors like PO, item, line number, ordered quantity,
+     those anchors are used for page mapping.
+
+2. Table entry based mapping
+   - Uses table rows when KV pairs are missing, weak, or less reliable.
+   - This is mainly for Excel/table-only files where PO# and item are inside tables.
+   - It creates virtual pages like:
+     page_1_entry_1
+     page_1_entry_2
+
+The decision is made by these functions:
+
+- _anchor_score_from_kv_pairs(kv_pairs)
+- _extract_table_entry_groups(tables)
+- _should_use_table_entries(kv_score, kv_strong, table_entries)
+- _build_table_entry_virtual_pages(page_name, parent_payload)
+
+
+Function: _anchor_score_from_kv_pairs(kv_pairs)
+Purpose:
+- Reads normal KV pairs.
+- Extracts only valid anchor fields.
+- Produces a score and strong-anchor count.
+
+Important anchor examples:
+- customer_po_no
+- ordered_item
+- item_number
+- line_number
+- order_number
+- ordered_quantity
+- season_code
+- size_matrix
+
+Why:
+- This tells the builder whether the normal KV data is strong enough.
+
+
+Function: _extract_table_entry_groups(tables)
+Purpose:
+- Reads table rows and groups them into PO entries.
+- A new group starts when a row has PO/customer_po_no.
+- Blank PO rows continue under the previous PO.
+
+Example:
+- Row 1: PO# 906034, Size 3XL, Qty 100
+- Row 2: PO# blank, Size L, Qty 100
+- Row 3: PO# blank, Size M, Qty 100
+- Row 4: PO# 906052, Size 3XL, Qty 100
+
+Result:
+- Group 1 = PO 906034 with 3XL/L/M
+- Group 2 = PO 906052 with 3XL
+
+Why:
+- This is the key table-based mapping enhancement.
+- It handles files where PO starts once and next line items belong to that PO.
+
+
+Function: _should_use_table_entries(kv_score, kv_strong, table_entries)
+Purpose:
+- Decides whether mapping should use normal KV pairs or table entries.
+
+Logic:
+- If table entries are not found, keep KV mapping.
+- If there are multiple table entries with strong anchors, use table entries.
+- If KV score is empty/weak and table score is good, use table entries.
+- If table score is stronger than KV score, use table entries.
+- Otherwise keep old KV mapping.
+
+Important:
+- This protects old files.
+- Table mapping does not replace KV mapping blindly.
+- Table mapping is used only when it is clearly better or needed.
+
+
+Function: _build_table_entry_virtual_pages(page_name, parent_payload)
+Purpose:
+- Converts table entry groups into virtual pages.
+
+Example output:
+- page_1_entry_1 = PO 906034
+- page_1_entry_2 = PO 906052
+- page_1_entry_3 = PO 906100
+
+Each virtual page gets:
+- kv_pairs generated from table fields
+- table rows belonging only to that PO entry
+- anchor_values built later from those generated kv_pairs
+
+Why:
+- Page mapper can map PDF page/PO to the exact Excel PO entry.
+- This avoids treating the whole Excel table as one page.
+
+
+New payload field: supplemental_tables
+Purpose:
+- Stores raw/secondary tables separately from normal comparison tables.
+
+Why added:
+- PDF extraction sometimes stores useful size rows in excel_tables.
+- Adding those tables directly into page["tables"] changed old page mapping.
+- So they are now stored separately as supplemental_tables.
+
+
+Changed ensure_page(page_name)
+Old:
+- raw_pages[key] = {"kv_pairs": [], "tables": []}
+
+New:
+- raw_pages[key] = {"kv_pairs": [], "tables": [], "supplemental_tables": []}
+
+Why:
+- Keeps enhanced fallback data separate from old comparison data.
+
+
+Changed table ingestion
+Old attempted enhancement:
+- Added excel_tables into normal table_keys.
+- This was too broad and could affect old comparisons.
+
+Final behavior:
+- Normal comparison still reads only:
+  - tables_json
+  - pdf_tables
+- For non-Excel sources only, excel_tables are loaded into:
+  - supplemental_tables
+
+Why:
+- Maintains old mapping/KV behavior.
+- Still allows raw table fallback for size rows.
+
+
+Changed page object creation
+New field added to each built page:
+- "supplemental_tables": payload.get("supplemental_tables", [])
+
+Why:
+- Comparator can access fallback tables without changing page mapping.
+
+
+Changed _merge_continuation_pages(pages)
+Purpose:
+- When pages merge by line number, supplemental_tables are also merged.
+
+Why:
+- If page_1 and page_2 merge, and page_2 has raw size rows in supplemental_tables,
+  the merged page must still be able to recover those sizes.
+
+
+Existing table-entry virtual page behavior used/fixed by tests
+Purpose:
+- For Excel rows where PO# appears once and following rows have blank PO#,
+  blank rows continue under the current PO until the next PO#.
+
+Example:
+- PO 906034:
+  - 3XL 100
+  - L 100
+  - M 100
+  - S 100
+  - XL 100
+  - XXL 100
+
+This creates:
+- page_1_entry_1 with ordered_quantity 600
+
+
+3. extraction_model/comparison/page_mapper.py
+---------------------------------------------
+
+Enhanced function: _score_page_pair(page_a, page_b)
+
+New guard:
+- If both sides have customer_po_no and they do not match, score is 0.
+
+Why added:
+- Some entries share season, size matrix, item, or quantity.
+- Different PO numbers must not map together.
+
+Example:
+- A PO 906213 must not map to B PO 906196 just because both have:
+  - HO26
+  - 9687
+  - quantity 200
+
+
+4. extraction_model/compare_logging.py
+--------------------------------------
+
+Enhanced function: TeeStream.write(data)
+
+New behavior:
+- If terminal/log stream cannot encode a character, it writes the value using
+  backslash escaping instead of crashing.
+
+Why added:
+- PDF text contained Unicode minus characters like \u2212.
+- Windows cp1252 console could not encode them.
+- Refreshing compare run crashed during debug logging.
+
+
+5. extraction_model/views.py
+----------------------------
+
+Changed constant: COMPARISON_DATA_VERSION
+
+Purpose:
+- Forces old stored comparison runs to refresh using the new comparison logic.
+
+Why bumped:
+- Stored comparison results include page mappings and table rows.
+- After changing comparison logic, old run data should not remain stale.
+
+
+6. extraction_model/tests.py
+----------------------------
+
+New/updated regression tests:
+
+test_table_only_po_rows_split_into_entry_pages_with_anchors
+- Verifies Excel table-only PO rows split into virtual entries.
+- Confirms blank PO rows continue under the previous PO.
+
+
+test_size_compare_filters_repeated_seq_blocks_by_ordered_quantity
+- Verifies mixed size blocks are filtered by expected ordered quantity.
+- Prevents File A collecting all sizes from a merged table.
+
+
+test_size_compare_reads_stacked_seq_qty_size_rows
+- Verifies raw stacked rows like "1 100 100" then "SIZE : 3XL" produce a size map.
+
+
+test_page_mapping_rejects_different_po_even_when_other_anchors_match
+- Verifies different PO numbers cannot map even when other anchors match.
+
+
+test_pdf_build_pages_uses_excel_tables_as_size_table_fallback
+- Verifies PDF excel_tables are not part of normal mapping tables,
+  but can still recover size rows through supplemental_tables.
+
+
+test_size_compare_finds_expected_qty_segment_from_nearby_page
+- Verifies size comparison can find the correct quantity block from a nearby table
+  when the mapped page itself has no size rows.
+
+
+7. Behavior Before vs After
+---------------------------
+
+Before:
+- KV pairs were the main anchor source.
+- Excel table entries could be split, but PDF raw size rows in excel_tables were ignored.
+- Some File A size maps were empty.
+- Some mixed PDF size tables over-collected all sizes.
+- Different PO entries could still get candidate scores from shared anchors.
+
+
+After:
+- Old mapping path is preserved:
+  - KV and normal tables still drive page mapping.
+  - supplemental_tables do not affect mapping.
+
+- Enhanced table fallback:
+  - If size rows are missing from normal tables, supplemental_tables can recover them.
+  - If mixed table contains many blocks, expected ordered quantity selects the right one.
+  - If size rows are on nearby extracted page/table, fallback can find the matching block.
+
+- Safer mapping:
+  - Different PO numbers cannot map to each other.
+
+
+8. Result Verified on Run 8
+---------------------------
+
+After refresh, mapped size line items were matched:
+
+- 906034 matched
+- 906052 matched
+- 906100 matched
+- 906109 matched
+- 906160 matched
+- 906190 matched
+- 906213 matched
+
+Remaining unmapped Excel entries:
+- page_1_entry_7
+- page_1_entry_9
+
+Reason:
+- These Excel PO entries did not have matching mapped PDF pages in this run.
+
+
+9. Important Design Rule Going Forward
+--------------------------------------
+
+Do not add raw fallback tables directly into page["tables"] unless they should affect
+normal mapping and metadata comparison.
+
+Use:
+- page["tables"] for old/normal comparison behavior.
+- page["supplemental_tables"] only for recovery logic, such as missing size lines.

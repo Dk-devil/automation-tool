@@ -1,0 +1,855 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Extraction Agent | Admin — User Management{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ===== Content Layout ===== */
+.page-body {
+  padding: 1.5rem;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+/* Blur backdrop */
+.filter-backdrop {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background: rgba(11, 17, 32, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 9998;
+  display: none;
+}
+
+/* Sort panel entrance animation */
+@keyframes panelPop {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+#sortPanel { animation: panelPop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); }
+/* ===== Stat Cards ===== */
+.stat-card {
+  background: #fff;
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  padding: 1.25rem 1.5rem;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  flex-shrink: 0;
+}
+.stat-icon.blue   { background: #eff6ff; color: var(--royal-blue); }
+.stat-icon.green  { background: #ecfdf5; color: #065f46; }
+.stat-icon.amber  { background: #fffbeb; color: #92400e; }
+.stat-icon.purple { background: #f5f3ff; color: #5b21b6; }
+.stat-value {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text-main);
+}
+.stat-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+/* ===== Table ===== */
+.table-container {
+  overflow: auto;
+  border-radius: 0 0 20px 20px;
+  background: #fff;
+}
+.table { min-width: 980px; }
+.table thead th {
+  background: #f8fafc;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-color);
+  padding: 0.85rem 1rem;
+}
+.table tbody tr {
+  cursor: default;
+  transition: background 0.15s;
+}
+.table tbody tr:hover { background: #f8fafc; }
+.table tbody td { padding: 0.9rem 1rem; vertical-align: middle; }
+.table tbody tr.loading-row:hover { background: transparent; }
+
+/* Loading buffer */
+.skeleton-cell {
+  display: block;
+  height: 14px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #eef2f7 25%, #f8fafc 37%, #eef2f7 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.25s ease-in-out infinite;
+}
+.skeleton-cell.short { width: 42px; }
+.skeleton-cell.medium { width: 86px; }
+.skeleton-cell.long { width: 145px; }
+.skeleton-cell.pill {
+  width: 68px;
+  height: 22px;
+}
+.loading-row td {
+  height: 57px;
+  border-bottom: 1px solid #eef2f7;
+}
+@keyframes shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+
+/* Status badges */
+.badge-active {
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 99px;
+  letter-spacing: 0.5px;
+}
+.badge-inactive {
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 99px;
+  letter-spacing: 0.5px;
+}
+.badge-staff {
+  background: #f5f3ff;
+  color: #5b21b6;
+  font-size: 0.6rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 99px;
+  margin-left: 6px;
+}
+
+/* Action buttons */
+.btn-toggle {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 5px 14px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.btn-toggle.deactivate {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.btn-toggle.deactivate:hover { background: #fee2e2; }
+.btn-toggle.activate {
+  background: #ecfdf5;
+  color: #065f46;
+}
+.btn-toggle.activate:hover { background: #d1fae5; }
+
+/* Pagination */
+.pagination .page-link { cursor: pointer; }
+.pagination.is-loading {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Empty state */
+.empty-state {
+  padding: 3.5rem 1rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+.empty-state i { font-size: 2.5rem; opacity: 0.35; }
+
+/* ===== Confirm Modal ===== */
+.modal-card {
+  border-radius: 20px;
+  border: none;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+}
+.modal-header { border-bottom: 1px solid var(--border-color); padding: 1.25rem 1.5rem; }
+.modal-footer { border-top: 1px solid var(--border-color); padding: 1rem 1.5rem; }
+
+/* ===== Loader Overlay ===== */
+#page-loader {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(6px);
+  z-index: 9999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .page-body { padding: 1rem; }
+}
+</style>
+{% endblock %}
+
+
+
+{% block nav_links %}
+  <a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm fw-bold px-3 d-flex align-items-center gap-2" style="background-color: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 8px;">
+    <i class="bi bi-arrow-left" style="font-size: 1.1rem; line-height: 1;"></i> Dashboard
+  </a>
+{% endblock %}
+
+{% block content %}
+<!-- ========== PAGE BODY ========== -->
+<div class="page-body">
+
+  <!-- Page heading -->
+  <div class="mb-4">
+    <h1 style="font-family:'Plus Jakarta Sans',sans-serif; font-weight:800; font-size:1.4rem; margin-bottom:4px;">
+      User Management
+    </h1>
+    <p class="text-muted small mb-0">View and manage all registered users of the Extraction Agent.</p>
+  </div>
+
+  <!-- ===== STAT CARDS ===== -->
+  <div class="row g-3 mb-4" id="statsRow">
+    <div class="col-6 col-md-3">
+      <div class="stat-card">
+        <div class="stat-icon blue"><i class="bi bi-people-fill"></i></div>
+        <div>
+          <div class="stat-value" id="statTotal">—</div>
+          <div class="stat-label">Total Users</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat-card">
+        <div class="stat-icon green"><i class="bi bi-person-check-fill"></i></div>
+        <div>
+          <div class="stat-value" id="statActive">—</div>
+          <div class="stat-label">Active</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat-card">
+        <div class="stat-icon amber"><i class="bi bi-person-dash-fill"></i></div>
+        <div>
+          <div class="stat-value" id="statInactive">—</div>
+          <div class="stat-label">Inactive</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat-card">
+        <div class="stat-icon purple"><i class="bi bi-layers-fill"></i></div>
+        <div>
+          <div class="stat-value" id="statJobs">—</div>
+          <div class="stat-label">Total Jobs</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== USER TABLE CARD ===== -->
+  <div class="section-title"><i class="bi bi-person-lines-fill me-2"></i>Registered Users</div>
+
+  <div class="glass-card d-flex flex-column">
+
+
+    <!-- Table Toolbar -->
+    <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3 bg-white" style="border-radius: 20px 20px 0 0;">
+      <!-- Left side: Search bar -->
+      <div class="position-relative" style="max-width: 300px; flex-grow: 1;">
+        <i class="bi bi-search position-absolute text-muted" style="left:12px; top:50%; transform:translateY(-50%);"></i>
+        <input id="userSearch" class="form-control form-control-sm ps-5"
+               placeholder="Search by username or email…" style="border-radius:10px; padding:0.6rem;">
+      </div>
+      
+      <!-- Right side: Actions & Stats -->
+      <div class="d-flex flex-wrap align-items-center justify-content-end gap-3 flex-grow-1 flex-md-grow-0">
+        <span id="totalUsersText" class="badge bg-light text-dark border py-2 px-3 fw-bold small" style="border-radius:8px; letter-spacing: 0.3px;"></span>
+        
+        <!-- Page Size Selector -->
+        <div class="d-flex align-items-center gap-2">
+          <small class="text-muted fw-bold" style="font-size: 0.7rem; letter-spacing: 0.5px;">SHOW</small>
+          <select id="pageSizeSelect" class="form-select form-select-sm fw-semibold" style="width:75px; border-radius:8px; height: 36px; cursor: pointer;">
+            <option value="5" selected>5</option>
+            <option value="10">10</option>
+            <option value="15">15</option>
+          </select>
+        </div>
+
+        <!-- Sort & Filter Floating Widget -->
+        <div class="position-relative">
+          <button class="btn btn-sm btn-outline-primary d-flex align-items-center gap-2 px-3 fw-bold"
+                  id="sortToggleBtn"
+                  style="border-radius: 8px; height: 36px; border-color: var(--border-color); color: var(--text-main); background: #fff;"
+                  onclick="toggleSortPanel(event)" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='#fff'">
+            <i class="bi bi-funnel-fill text-primary"></i> Sort & Filter
+          </button>
+        </div>
+
+        <!-- Floating Sort Panel -->
+<div id="sortPanel" class="card p-3"
+     style="width: 320px; 
+            position: fixed; 
+            top: 50%; 
+            left: 50%; 
+            transform: translate(-50%, -50%); 
+            z-index: 9999; 
+            display: none; 
+            border-radius: 20px; 
+            border: 1px solid var(--border-color); 
+            box-shadow: 0 24px 64px rgba(15, 23, 42, 0.3); 
+            background: #ffffff; /* Solid white background */
+            max-height: 90vh;
+            overflow-y: auto;">
+
+  <div class="pb-2 border-bottom mb-3 d-flex align-items-center justify-content-between">
+    <span class="fw-bold text-dark d-flex align-items-center gap-2" style="font-size: 0.85rem;">
+      <i class="bi bi-sliders text-primary"></i> Sort & Filter
+    </span>
+    <button type="button" class="btn-close" style="font-size: 0.6rem; cursor: pointer;" onclick="closeSortPanel()"></button>
+  </div>
+
+  <div class="mb-3">
+    <label class="form-label fw-bold text-muted mb-1" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px;">Sort By</label>
+    <select id="sortBySelect" class="form-select form-select-sm fw-medium" style="border-radius: 8px; cursor: pointer;">
+      <option value="last_login">Last Login</option>
+      <option value="date_joined">Joined Date</option>
+      <option value="job_count">Highest Jobs</option>
+      <option value="unique_po_count">PO Count</option>
+    </select>
+  </div>
+
+  <div class="mb-3">
+    <label class="form-label fw-bold text-muted mb-1" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px;">Sort Direction</label>
+    <select id="sortOrderSelect" class="form-select form-select-sm fw-medium" style="border-radius: 8px; cursor: pointer;">
+      <option value="desc">High to Low</option>
+      <option value="asc">Low to High</option>
+    </select>
+  </div>
+
+  <div class="pb-2 border-bottom mb-3">
+    <span class="fw-bold text-dark d-flex align-items-center gap-2" style="font-size: 0.8rem;">
+      <i class="bi bi-calendar3 text-primary"></i> Date Filter
+    </span>
+  </div>
+
+  <div class="mb-3">
+    <label class="form-label fw-bold text-muted mb-1" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px;">Filter By Date Field</label>
+    <select id="dateFieldSelect" class="form-select form-select-sm fw-medium" style="border-radius: 8px; cursor: pointer;">
+      <option value="date_joined">Joined Date</option>
+      <option value="last_login">Last Login</option>
+    </select>
+  </div>
+
+  <div class="row g-2 mb-2">
+    <div class="col-6">
+      <label class="form-label fw-bold text-muted mb-1" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px;">From</label>
+      <input type="date" id="dateFrom" class="form-control form-control-sm text-muted" style="border-radius: 8px; font-size: 0.78rem; cursor: pointer;">
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-bold text-muted mb-1" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px;">To</label>
+      <input type="date" id="dateTo" class="form-control form-control-sm text-muted" style="border-radius: 8px; font-size: 0.78rem; cursor: pointer;">
+    </div>
+  </div>
+  
+  <div class="d-flex gap-2 mt-3">
+    <button class="btn btn-sm w-50 fw-bold py-2"
+            style="border-radius: 8px; background: #f1f5f9; border: 1px solid #e2e8f0; color: #64748b; font-size: 0.78rem;"
+            onclick="clearAllFilters()">
+      <i class="bi bi-arrow-counterclockwise me-1"></i> Clear All
+    </button>
+    <button class="btn btn-sm w-50 fw-bold py-2 d-flex align-items-center justify-content-center gap-1"
+            style="border-radius: 8px; background: #0046af; border: none; color: #fff; font-size: 0.78rem;"
+            onclick="applySorting()">
+      <i class="bi bi-check2"></i> Apply
+    </button>
+  </div>
+</div>
+      </div>
+    </div>  
+    <!-- Table -->
+    <div class="table-container">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th class="ps-4">#</th>
+            <th>Username</th>
+            <th>Email</th>
+            <th>
+              Joined
+            </th>
+
+            <th >
+              Last Login
+            </th>
+
+            <th>
+              Jobs 
+            </th>
+
+            <th>
+              POs 
+            </th>
+            <th class="text-center">File PO Runs</th>
+            <th class="text-center">PO Detail</th>
+            <th class="text-center">Status</th>
+            <th class="text-end pe-4">Action</th>
+          </tr>
+        </thead>
+        <tbody id="usersTable"></tbody>
+      </table>
+    </div>
+
+    <!-- Pagination Footer -->
+    <div class="p-3 border-top d-flex justify-content-end bg-light" style="border-radius: 0 0 20px 20px;">
+      <ul class="pagination pagination-sm mb-0" id="pagination"></ul>
+    </div>
+
+  </div>
+</div><!-- /page-body -->
+
+<!-- ========== CONFIRM TOGGLE MODAL ========== -->
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+    <div class="modal-content modal-card">
+      <div class="modal-header">
+        <h6 class="modal-title fw-bold" id="modalTitle">Confirm Action</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body px-4 py-3">
+        <p id="modalBody" class="mb-0 text-muted" style="font-size:0.9rem;"></p>
+      </div>
+      <div class="modal-footer gap-2">
+        <button class="btn btn-light btn-sm px-4" style="border-radius:8px;" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-sm px-4 fw-bold" id="modalConfirmBtn" style="border-radius:8px;">Confirm</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Blur Backdrop -->
+<div id="filterBackdrop" class="filter-backdrop" onclick="closeSortPanel()"></div>
+
+<!-- ========== PAGE LOADER ========== -->
+<div id="page-loader">
+  <div>
+    <div class="spinner-border mb-3" role="status"></div>
+    <p class="fw-bold">Updating user…</p>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF = "{{ csrf_token }}";
+
+let currentPage = 1;
+let pageSize = 5;
+let searchQuery = "";
+
+// Pending toggle state (set when modal is opened)
+let pendingUserId = null;
+let pendingAction = null;  // "activate" | "deactivate"
+
+const usersTable  = document.getElementById("usersTable");
+const pagination  = document.getElementById("pagination");
+const loader      = document.getElementById("page-loader");
+const confirmModal = new bootstrap.Modal(document.getElementById("confirmModal"));
+let currentSortBy = "last_login";
+let currentSortOrder = "desc";
+let currentDateField = "date_joined";
+let currentDateFrom = "";
+let currentDateTo = "";
+// ============================
+// FETCH USERS
+// ============================
+function loadUsers(page = 1) {
+  currentPage = page;
+  setUsersLoading(true);
+
+  const apiUrl = `/api/admin/users/?page=${page}` +
+    `&page_size=${pageSize}` +
+    `&q=${encodeURIComponent(searchQuery)}` +
+    `&sort_by=${currentSortBy}` +
+    `&sort_order=${currentSortOrder}` +
+    (currentDateFrom  ? `&date_from=${encodeURIComponent(currentDateFrom)}`   : "") +
+    (currentDateTo    ? `&date_to=${encodeURIComponent(currentDateTo)}`       : "") +
+    (currentDateField ? `&date_field=${encodeURIComponent(currentDateField)}` : "");
+
+  fetch(apiUrl, {
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+    cache: "no-store"
+  })
+  .then(r => r.json())
+  .then(data => {
+    // Stats
+    document.getElementById("statTotal").textContent   = data.stats.total_users;
+    document.getElementById("statActive").textContent  = data.stats.active_users;
+    document.getElementById("statInactive").textContent= data.stats.inactive_users;
+    document.getElementById("statJobs").textContent    = data.stats.total_jobs;
+
+    document.getElementById("totalUsersText").textContent =
+      `TOTAL: ${data.total_users}`;
+
+    renderUsers(data.users);
+    renderPagination(data.page, data.total_pages);
+  })
+  .catch(err => {
+    console.error("Failed to load users:", err);
+    usersTable.innerHTML = `
+      <tr>
+        <td colspan="11">
+          <div class="empty-state">
+            <i class="bi bi-exclamation-circle d-block mb-2"></i>
+            <p class="mb-0 fw-semibold">Unable to load users</p>
+          </div>
+        </td>
+      </tr>`;
+  })
+  .finally(() => setUsersLoading(false));
+}
+
+function setUsersLoading(isLoading) {
+  pagination.classList.toggle("is-loading", isLoading);
+  document.getElementById("pageSizeSelect").disabled = isLoading;
+  document.getElementById("userSearch").disabled = isLoading;
+  if (!isLoading) return;
+
+  const rows = Math.max(1, pageSize);
+  usersTable.innerHTML = Array.from({ length: rows }, (_, idx) => `
+    <tr class="loading-row" aria-hidden="true">
+      <td class="ps-4"><span class="skeleton-cell short"></span></td>
+      <td><span class="skeleton-cell long"></span></td>
+      <td><span class="skeleton-cell long"></span></td>
+      <td><span class="skeleton-cell medium"></span></td>
+      <td><span class="skeleton-cell medium"></span></td>
+      <td class="text-center"><span class="skeleton-cell short mx-auto"></span></td>
+      <td class="text-center"><span class="skeleton-cell short mx-auto"></span></td>
+      <td class="text-center"><span class="skeleton-cell short mx-auto"></span></td>
+      <td class="text-center"><span class="skeleton-cell medium mx-auto"></span></td>
+      <td class="text-center"><span class="skeleton-cell pill mx-auto"></span></td>
+      <td class="text-end pe-4"><span class="skeleton-cell medium ms-auto"></span></td>
+    </tr>
+  `).join("");
+}
+
+// ============================
+// RENDER TABLE ROWS
+// ============================
+function renderUsers(users) {
+  usersTable.innerHTML = "";
+
+  if (!users || users.length === 0) {
+    usersTable.innerHTML = `
+      <tr>
+        <td colspan="11">
+          <div class="empty-state">
+            <i class="bi bi-people d-block mb-2"></i>
+            <p class="mb-0 fw-semibold">No users found</p>
+          </div>
+        </td>
+      </tr>`;
+    return;
+  }
+
+  users.forEach((u, idx) => {
+    const staffBadge = u.is_staff
+      ? `<span class="badge-staff ms-1">Staff</span>` : "";
+
+    const statusBadge = u.is_active
+      ? `<span class="badge-active">Active</span>`
+      : `<span class="badge-inactive">Inactive</span>`;
+
+    const actionBtn = u.is_superuser
+      ? `<span class="text-muted small fst-italic">Superuser</span>`
+      : u.is_active
+        ? `<button class="btn-toggle deactivate" onclick="openToggleModal(${u.id}, '${escHtml(u.username)}', 'deactivate')">
+             <i class="bi bi-slash-circle me-1"></i>Deactivate
+           </button>`
+        : `<button class="btn-toggle activate" onclick="openToggleModal(${u.id}, '${escHtml(u.username)}', 'activate')">
+             <i class="bi bi-check-circle me-1"></i>Activate
+           </button>`;
+
+    // Format fallback for raw nullable date rendering safely
+    const cleanLastLogin = u.last_login ? escHtml(u.last_login) : "Never";
+
+    usersTable.innerHTML += `
+      <tr>
+        <td class="ps-4 text-muted small fw-bold" style="width: 55px; min-width: 55px; max-width: 55px;">${u.display_id}</td>
+        
+        <td style="width: 180px; min-width: 180px; max-width: 180px;">
+          <div class="fw-semibold" title="${escHtml(u.username)}" 
+               style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; display: flex; align-items: center;">
+            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escHtml(u.username)}</span>${staffBadge}
+          </div>
+        </td>
+        
+        <td style="width: 200px; min-width: 200px; max-width: 200px;">
+          <div class="text-muted small" title="${escHtml(u.email)}" 
+               style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;">
+            ${escHtml(u.email) || "<span class='text-muted fst-italic'>—</span>"}
+          </div>
+        </td>
+        
+        <td style="width: 140px; min-width: 140px; max-width: 140px;">
+          <div class="text-muted small" title="${escHtml(u.date_joined)}"
+               style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;">
+            ${u.date_joined}
+          </div>
+        </td>
+
+        <td style="width: 140px; min-width: 140px; max-width: 140px;">
+          <div class="text-muted small" title="${cleanLastLogin}"
+               style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; ${!u.last_login ? 'font-style: italic;' : ''}">
+            ${cleanLastLogin}
+          </div>
+        </td>
+        
+        <td class="text-center">
+          <span class="fw-bold" style="color:var(--royal-blue);">${u.job_count}</span>
+        </td>
+        <td class="text-center">
+          <a class="fw-bold text-decoration-none" href="${u.po_review_url}" style="color:var(--royal-blue);">
+            ${u.unique_po_count}
+          </a>
+        </td>
+        <td class="text-center">
+          <a class="fw-bold text-decoration-none" href="${u.po_review_url}" style="color:var(--royal-blue);">
+            ${u.file_po_count}
+          </a>
+        </td>
+        <td class="text-center">
+          <a class="btn btn-sm btn-outline-primary fw-bold" href="${u.po_review_url}" style="border-radius:8px;">
+            Detail View
+          </a>
+        </td>
+        <td class="text-center">${statusBadge}</td>
+        <td class="text-end pe-4">${actionBtn}</td>
+      </tr>`;
+  });
+}
+
+// ============================
+// PAGINATION
+// ============================
+function renderPagination(current, total) {
+  pagination.innerHTML = "";
+  if (total <= 1) return;
+
+  if (current > 1) {
+    pagination.innerHTML += `
+      <li class="page-item">
+        <a class="page-link" onclick="loadUsers(${current - 1})">‹</a>
+      </li>`;
+  }
+
+  for (let i = Math.max(1, current - 1); i <= Math.min(total, current + 1); i++) {
+    pagination.innerHTML += `
+      <li class="page-item ${i === current ? "active" : ""}">
+        <a class="page-link" onclick="loadUsers(${i})">${i}</a>
+      </li>`;
+  }
+
+  if (current < total) {
+    pagination.innerHTML += `
+      <li class="page-item">
+        <a class="page-link" onclick="loadUsers(${current + 1})">›</a>
+      </li>`;
+  }
+}
+
+// ============================
+// TOGGLE MODAL
+// ============================
+function openToggleModal(userId, username, action) {
+  pendingUserId = userId;
+  pendingAction = action;
+
+  const isDeactivate = action === "deactivate";
+  document.getElementById("modalTitle").textContent =
+    isDeactivate ? "Deactivate User" : "Activate User";
+  document.getElementById("modalBody").textContent =
+    isDeactivate
+      ? `Are you sure you want to deactivate "${username}"? They will no longer be able to log in.`
+      : `Are you sure you want to activate "${username}"? They will regain access to the system.`;
+
+  const btn = document.getElementById("modalConfirmBtn");
+  btn.textContent = isDeactivate ? "Deactivate" : "Activate";
+  btn.className   = isDeactivate
+    ? "btn btn-sm px-4 fw-bold btn-danger"
+    : "btn btn-sm px-4 fw-bold btn-success";
+
+  confirmModal.show();
+}
+
+document.getElementById("modalConfirmBtn").addEventListener("click", () => {
+  confirmModal.hide();
+  toggleUser(pendingUserId, pendingAction);
+});
+
+// ============================
+// TOGGLE USER ACTIVE STATUS
+// ============================
+function toggleUser(userId, action) {
+  loader.style.display = "flex";
+
+  fetch(`/api/admin/users/${userId}/toggle/`, {
+    method: "POST",
+    headers: {
+      "X-CSRFToken": CSRF,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest"
+    },
+    body: JSON.stringify({ action: action })
+  })
+  .then(r => r.json())
+  .then(data => {
+    loader.style.display = "none";
+    if (data.success) {
+      loadUsers(currentPage);
+    } else {
+      alert(data.error || "An error occurred.");
+    }
+  })
+  .catch(err => {
+    loader.style.display = "none";
+    console.error("Toggle error:", err);
+    alert("Network error. Please try again.");
+  });
+}
+
+// ============================
+// SEARCH & PAGE SIZE
+// ============================
+let searchDebounce = null;
+document.getElementById("userSearch").addEventListener("input", e => {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => {
+    searchQuery = e.target.value;
+    loadUsers(1);
+  }, 350);
+});
+
+document.getElementById("pageSizeSelect").addEventListener("change", e => {
+  pageSize = parseInt(e.target.value);
+  loadUsers(1);
+});
+
+// ============================
+// HELPERS
+// ============================
+function escHtml(str) {
+  if (!str) return "";
+  return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+function toggleSortPanel(event) {
+  if (event && typeof event.stopPropagation === 'function') {
+    event.stopPropagation();
+  }
+
+  const panel = document.getElementById("sortPanel");
+  const backdrop = document.getElementById("filterBackdrop");
+  
+  if (!panel) return;
+
+  if (panel.style.display === "none" || panel.style.display === "") {
+    panel.style.display = "block";
+    if (backdrop) {
+      backdrop.style.display = "block"; // Activates the dark mask layer
+    }
+  } else {
+    closeSortPanel();
+  }
+}
+
+function closeSortPanel() {
+  document.getElementById("sortPanel").style.display = "none";
+  const backdrop = document.getElementById("filterBackdrop");
+  if (backdrop) {
+    backdrop.style.display = "none"; // Hides the dark mask layer
+  }
+}
+function applySorting() {
+  currentSortBy    = document.getElementById("sortBySelect").value;
+  currentSortOrder = document.getElementById("sortOrderSelect").value;
+  currentDateField = document.getElementById("dateFieldSelect").value;
+  currentDateFrom  = document.getElementById("dateFrom").value;
+  currentDateTo    = document.getElementById("dateTo").value;
+  closeSortPanel();
+  loadUsers(1);
+}
+
+function clearDateFilter(e) {
+  e.preventDefault();
+  document.getElementById("dateFrom").value = "";
+  document.getElementById("dateTo").value   = "";
+}
+
+function clearAllFilters() {
+  document.getElementById("sortBySelect").value    = "last_login";
+  document.getElementById("sortOrderSelect").value = "desc";
+  document.getElementById("dateFieldSelect").value = "date_joined";
+  document.getElementById("dateFrom").value        = "";
+  document.getElementById("dateTo").value          = "";
+  currentSortBy    = "last_login";
+  currentSortOrder = "desc";
+  currentDateField = "date_joined";
+  currentDateFrom  = "";
+  currentDateTo    = "";
+  closeSortPanel();
+  loadUsers(1);
+}
+document.addEventListener("click", function (e) {
+  const panel  = document.getElementById("sortPanel");
+  const button = document.getElementById("sortToggleBtn");
+  if (panel && panel.style.display !== "none" && !panel.contains(e.target) && button && !button.contains(e.target)) {
+    closeSortPanel();
+  }
+});
+function sortUsers(field) {
+
+  if (currentSortBy === field) {
+    currentSortOrder =
+      currentSortOrder === "asc"
+        ? "desc"
+        : "asc";
+  } else {
+    currentSortBy = field;
+    currentSortOrder = "desc";
+  }
+
+  loadUsers(1);
+}
+// ============================
+// INIT
+// ============================
+window.addEventListener("load", () => loadUsers());
+</script>
+{% endblock %}

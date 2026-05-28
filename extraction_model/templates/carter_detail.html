@@ -1,0 +1,626 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Extraction Agent | Carter{% endblock %}
+
+{% block extra_head %}
+  <style>
+    :root {
+      --deep-navy:  #001a4d;
+      --royal-blue: #0038a8;
+      --border:     #e2e8f0;
+      --text-muted: #64748b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top left, #eef4ff 0%, #f8fafc 45%, #ffffff 100%);
+      font-family: "Inter", sans-serif;
+      color: #1e293b;
+      min-height: 100vh;
+    }
+
+    /* ── Layout ── */
+    .page-wrap {
+      max-width: 1340px;
+      margin: 1.5rem auto 3rem;
+      padding: 0 1.25rem;
+    }
+
+    /* ── Back button ── */
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.4rem 0.9rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--royal-blue);
+      text-decoration: none;
+      margin-bottom: 1rem;
+      transition: all 0.15s;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+    }
+    .back-btn:hover { background: #eef4ff; border-color: #93c5fd; color: var(--royal-blue); }
+
+    /* ── Run header ── */
+    .run-header {
+      background: linear-gradient(135deg, var(--deep-navy) 0%, #0038a8 100%);
+      border-radius: 18px;
+      padding: 1.4rem 1.75rem;
+      color: #fff;
+      margin-bottom: 1.25rem;
+    }
+    .run-header .run-title {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-weight: 800;
+      font-size: 1.35rem;
+      margin-bottom: 0.25rem;
+    }
+    .run-header .run-meta {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .file-pill {
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 8px;
+      padding: 0.2rem 0.65rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    /* ── Glass card ── */
+    .glass-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 8px 30px rgba(15,23,42,0.05);
+    }
+
+    /* ── Tabs ── */
+    .nav-tabs-custom {
+      display: flex;
+      gap: 0.35rem;
+      border-bottom: 2px solid var(--border);
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: none;
+      border: none;
+      padding: 0.55rem 1.1rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      border-radius: 6px 6px 0 0;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .tab-btn:hover { color: var(--royal-blue); background: #eef4ff; }
+    .tab-btn.active { color: var(--royal-blue); border-bottom-color: var(--royal-blue); background: #eef4ff; }
+    .macro-download-btn {
+      margin-left: auto;
+      align-self: center;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: #16a34a;
+      color: #fff;
+      border: 1px solid #15803d;
+      border-radius: 8px;
+      padding: 0.42rem 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-decoration: none;
+      box-shadow: 0 2px 8px rgba(22, 163, 74, 0.18);
+      transition: all 0.15s ease;
+    }
+    .macro-download-btn:hover { background: #15803d; color: #fff; transform: translateY(-1px); }
+    .tab-count {
+      background: #e0ecff;
+      color: #0b4ec8;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.1rem 0.45rem;
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* ── Search bar ── */
+    .search-bar {
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .search-input {
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.32rem 1rem;
+      font-size: 0.78rem;
+      outline: none;
+      min-width: 220px;
+      transition: border-color 0.15s;
+    }
+    .search-input:focus { border-color: #93c5fd; }
+
+    /* ── Empty state ── */
+    .empty-state {
+      text-align: center;
+      padding: 3rem 1rem;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+    .empty-state i { font-size: 2rem; display: block; margin-bottom: 0.5rem; opacity: 0.35; }
+
+    /* ── Table scroll ── */
+    .table-scroll { overflow-x: auto; border-radius: 12px; }
+
+    /* ══════════════════════════════════
+       KV MAPPING CARDS
+    ══════════════════════════════════ */
+    .po-card {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 2px 12px rgba(15,23,42,0.05);
+      transition: box-shadow 0.15s;
+    }
+    .po-card:hover { box-shadow: 0 6px 24px rgba(15,23,42,0.09); }
+
+    /* card header */
+    .po-card-header {
+      background: linear-gradient(90deg, #eef4ff 0%, #f5f3ff 100%);
+      padding: 0.7rem 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+    }
+    .po-match-label {
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .7px;
+      color: var(--text-muted);
+    }
+    .po-pill-pdf {
+      background: #fff; border: 1px solid #fecdd3; border-radius: 8px;
+      padding: 0.22rem 0.7rem; font-size: 0.8rem; font-weight: 700; color: #dc2626;
+      display: inline-flex; align-items: center; gap: 0.35rem;
+    }
+    .po-pill-excel {
+      background: #fff; border: 1px solid #bbf7d0; border-radius: 8px;
+      padding: 0.22rem 0.7rem; font-size: 0.8rem; font-weight: 700; color: #16a34a;
+      display: inline-flex; align-items: center; gap: 0.35rem;
+    }
+
+    /* two-column body */
+    .po-card-body {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      border-bottom: 1px solid var(--border);
+    }
+    .po-col-pdf  { padding: 1rem 1.2rem; border-right: 1px solid var(--border); }
+    .po-col-excel { padding: 1rem 1.2rem; }
+
+    .col-section-label {
+      font-size: 0.67rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: .6px; margin-bottom: 0.65rem;
+      display: flex; align-items: center; gap: 0.35rem;
+    }
+    .col-section-label.pdf-lbl   { color: #dc2626; }
+    .col-section-label.excel-lbl { color: #16a34a; }
+
+    /* PDF kv list */
+    .kv-list { display: flex; flex-direction: column; gap: 0.35rem; }
+    .kv-row  { display: flex; gap: 0.5rem; font-size: 0.8rem; align-items: baseline; }
+    .kv-key  { min-width: 90px; color: var(--text-muted); font-weight: 600; flex-shrink: 0; }
+    .kv-val  { font-weight: 700; color: #1e293b; word-break: break-word; }
+
+    /* Excel grid */
+    .excel-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 0.55rem 1.2rem;
+    }
+    .excel-grid-item { display: flex; flex-direction: column; }
+    .excel-grid-key  { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); }
+    .excel-grid-val  { font-size: 0.83rem; font-weight: 700; color: #1e293b; word-break: break-word; }
+
+    /* ══════════════════════════════════
+       SIZE / STYLE TABLE  (inside KV card AND table comparison)
+    ══════════════════════════════════ */
+    .size-section { padding: 0 1.2rem 1.2rem; }
+    .size-section-title {
+      font-size: 0.68rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: .6px; color: var(--royal-blue);
+      margin-bottom: 0.55rem;
+      display: flex; align-items: center; gap: 0.45rem;
+    }
+    .size-count-badge {
+      background: #e0ecff; color: #0b4ec8; border-radius: 999px;
+      font-size: 0.65rem; font-weight: 700; padding: 0.1rem 0.5rem;
+    }
+
+    .size-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.79rem;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 6px rgba(15,23,42,0.04);
+    }
+    .size-table thead th {
+      background: linear-gradient(135deg, #0038a8 0%, #1d4ed8 100%);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      padding: 0.6rem 1rem;
+      border: none;
+      white-space: nowrap;
+    }
+    .size-table thead th:first-child { border-radius: 12px 0 0 0; }
+    .size-table thead th:last-child  { border-radius: 0 12px 0 0; }
+
+    .size-table tbody tr:nth-child(even) { background: #f8fafc; }
+    .size-table tbody tr:hover { background: #eef4ff; transition: background 0.1s; }
+    .size-table tbody td {
+      padding: 0.5rem 1rem;
+      border-bottom: 1px solid #f1f5f9;
+      border-right: 1px solid #f1f5f9;
+      vertical-align: middle;
+    }
+    .size-table tbody td:last-child { border-right: none; }
+    .size-table tbody tr:last-child td { border-bottom: none; }
+
+    .badge-size {
+      display: inline-block;
+      background: #e0ecff; color: var(--royal-blue);
+      border-radius: 6px; padding: 0.14rem 0.55rem;
+      font-weight: 700; font-size: 0.73rem;
+    }
+    .badge-qty {
+      display: inline-block;
+      background: #f0fdf4; color: #16a34a;
+      border: 1px solid #bbf7d0; border-radius: 6px;
+      padding: 0.14rem 0.55rem; font-weight: 700; font-size: 0.73rem;
+    }
+    .badge-style {
+      display: inline-block;
+      background: #faf5ff; color: #7c3aed;
+      border: 1px solid #ddd6fe; border-radius: 6px;
+      padding: 0.14rem 0.55rem; font-weight: 700; font-size: 0.73rem;
+    }
+    .mono { font-family: "Courier New", monospace; font-size: 0.75rem; color: #475569; letter-spacing: 0.3px; }
+
+    /* ══════════════════════════════════
+       TABLE COMPARISON — PO groups
+    ══════════════════════════════════ */
+    .tc-po-block {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 2px 10px rgba(15,23,42,0.04);
+    }
+    .tc-po-header {
+      background: linear-gradient(90deg, #f0fdf4, #fafff7);
+      padding: 0.65rem 1.1rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+    .tc-po-num {
+      font-size: 0.7rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: .6px; color: var(--text-muted);
+    }
+    .tc-excel-pill {
+      background: #fff; border: 1px solid #bbf7d0; border-radius: 7px;
+      padding: 0.18rem 0.65rem; font-size: 0.78rem; font-weight: 700; color: #16a34a;
+    }
+
+    @media (max-width: 640px) {
+      .po-card-body { grid-template-columns: 1fr; }
+      .po-col-pdf   { border-right: none; border-bottom: 1px solid var(--border); }
+      .excel-grid   { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+{% endblock %}
+
+{% block nav_links %}
+  <a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm fw-bold px-3 d-flex align-items-center gap-2" style="background-color: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 8px;">
+    <i class="bi bi-arrow-left" style="font-size: 1.1rem; line-height: 1;"></i> Dashboard
+  </a>
+{% endblock %}
+
+{% block content %}
+<main class="page-wrap">
+
+  <!-- Back -->
+  <a href="{% url 'carter_dashboard' %}" class="back-btn">
+    <i class="bi bi-chevron-left"></i> Back to Carter Runs
+  </a>
+
+  <!-- Run Header -->
+  <div class="run-header">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+      <div>
+        <div class="run-title">{{ run.title }}</div>
+        <div class="run-meta">
+          <span><i class="bi bi-hash"></i> Run {{ run.id }}</span>
+          <span><i class="bi bi-calendar3"></i> {{ run.created_at|date:"M d, Y h:i A" }}</span>
+        </div>
+      </div>
+      <div class="d-flex gap-2 align-items-center">
+        <span class="file-pill">
+          <i class="bi bi-file-earmark-pdf"></i>
+          {{ pdf_count }} PDF{{ pdf_count|pluralize }}
+        </span>
+        <i class="bi bi-arrow-right text-white opacity-50"></i>
+        <span class="file-pill">
+          <i class="bi bi-file-earmark-spreadsheet"></i>
+          {{ run.source_file_b.original_name }}
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main card -->
+  <div class="glass-card p-4">
+
+    <!-- Tabs: only KV Mapping + Table Comparison -->
+    <div class="nav-tabs-custom">
+      <button class="tab-btn active" data-tab="po-tab">
+        <i class="bi bi-diagram-3"></i> KV Mapping
+        <span class="tab-count">{{ po_rows|length }}</span>
+      </button>
+      <button class="tab-btn" data-tab="table-tab">
+        <i class="bi bi-grid-3x3-gap-fill"></i> Table Comparison
+        <span class="tab-count">{{ po_rows|length }}</span>
+      </button>
+      <a href="{% url 'carter_macro_download' run.id %}" class="macro-download-btn">
+        <i class="bi bi-download"></i> Download Data Excel
+      </a>
+    </div>
+
+    <!-- ══ Tab: KV Mapping ══ -->
+    <div class="tab-pane active" id="po-tab">
+      {% if po_rows %}
+      <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:1rem;">
+        <i class="bi bi-info-circle me-1"></i>
+        Each card maps one PDF Purchase Order to its Excel row via
+        <strong>PO Number ↔ #Line# PO# 2#</strong>.
+        The Style &amp; Size breakdown is shown per PO below.
+      </p>
+      <div style="display:flex;flex-direction:column;gap:1.2rem;">
+        {% for row in po_rows %}
+        <div class="po-card">
+
+          <!-- Header -->
+          <div class="po-card-header">
+            <span class="po-match-label">PO Match {{ forloop.counter }}</span>
+            <span class="po-pill-pdf">
+              <i class="bi bi-file-earmark-pdf"></i> PDF PO: {{ row.pdf_po|default:"—" }}
+            </span>
+            <i class="bi bi-arrow-right" style="color:var(--text-muted);"></i>
+            <span class="po-pill-excel">
+              <i class="bi bi-file-earmark-spreadsheet"></i> Excel PO: {{ row.excel_po_full|default:"—" }}
+            </span>
+          </div>
+
+          <!-- KV body -->
+          <div class="po-card-body">
+
+            <!-- PDF -->
+            <div class="po-col-pdf">
+              <div class="col-section-label pdf-lbl">
+                <i class="bi bi-file-earmark-pdf"></i> PDF Source
+              </div>
+              <div class="kv-list">
+                <div class="kv-row">
+                  <span class="kv-key">PO Number</span>
+                  <span class="kv-val">{{ row.pdf_po|default:"—" }}</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-key">PO (raw)</span>
+                  <span class="kv-val" style="color:#475569;font-weight:600;">{{ row.pdf_po_raw|default:"—" }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Excel -->
+            <div class="po-col-excel">
+              <div class="col-section-label excel-lbl">
+                <i class="bi bi-file-earmark-spreadsheet"></i> Excel Mapping
+              </div>
+              <div class="excel-grid">
+                {% for field in row.excel_fields %}
+                <div class="excel-grid-item">
+                  <span class="excel-grid-key">{{ field.label }}</span>
+                  <span class="excel-grid-val">{{ field.value|default:"—" }}</span>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+
+          </div><!-- /po-card-body -->
+
+          <!-- Style / Size / UPC / EAN table -->
+          {% if row.style_size_rows %}
+          <div class="size-section" style="padding-top:0.9rem;">
+            <div class="size-section-title">
+              <i class="bi bi-grid-3x3-gap-fill"></i>
+              Style &amp; Size Breakdown
+              <span class="size-count-badge">{{ row.style_size_rows|length }} sizes</span>
+            </div>
+            <div class="table-scroll">
+              <table class="size-table">
+                <thead>
+                  <tr>
+                    <th>Style</th>
+                    <th>Size</th>
+                    <th>QTY</th>
+                    <th>UPC</th>
+                    <th>EAN</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for sr in row.style_size_rows %}
+                  <tr>
+                    <td><span class="badge-style">{{ sr.style|default:"—" }}</span></td>
+                    <td><span class="badge-size">{{ sr.size|default:"—" }}</span></td>
+                    <td><span class="badge-qty">{{ sr.qty|default:"—" }}</span></td>
+                    <td class="mono">{{ sr.upc|default:"—" }}</td>
+                    <td class="mono">{{ sr.ean|default:"—" }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          {% endif %}
+
+        </div><!-- /po-card -->
+        {% endfor %}
+      </div>
+
+      {% else %}
+      <div class="empty-state">
+        <i class="bi bi-diagram-3"></i>No Carter PO mapping rows found.
+      </div>
+      {% endif %}
+    </div><!-- /po-tab -->
+
+    <!-- ══ Tab: Table Comparison ══ -->
+    <div class="tab-pane" id="table-tab">
+
+      <div class="search-bar">
+        <i class="bi bi-search" style="color:var(--text-muted);"></i>
+        <input type="text" class="search-input" id="tcSearch" placeholder="Search PO, style, size, UPC…">
+      </div>
+
+      {% if po_rows %}
+      <div style="display:flex;flex-direction:column;gap:1.2rem;" id="tcContainer">
+
+        {% for row in po_rows %}
+        {% if row.style_size_rows %}
+        <div class="tc-po-block" data-po="{{ row.pdf_po }} {{ row.excel_po_full }}">
+
+          <div class="tc-po-header">
+            <span class="tc-po-num">PO {{ forloop.counter }}</span>
+            <span class="po-pill-pdf" style="font-size:0.75rem;">
+              <i class="bi bi-file-earmark-pdf"></i> {{ row.pdf_po|default:"—" }}
+            </span>
+            <i class="bi bi-arrow-right" style="color:var(--text-muted);font-size:0.8rem;"></i>
+            <span class="tc-excel-pill">{{ row.excel_po_full|default:"—" }}</span>
+            <span class="size-count-badge ms-auto">{{ row.style_size_rows|length }} sizes</span>
+          </div>
+
+          <div style="padding:1rem 1.1rem;">
+            <div class="table-scroll">
+              <table class="size-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Style</th>
+                    <th>Size</th>
+                    <th>QTY</th>
+                    <th>UPC</th>
+                    <th>EAN</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for sr in row.style_size_rows %}
+                  <tr data-row="{{ sr.style }} {{ sr.size }} {{ sr.qty }} {{ sr.upc }} {{ sr.ean }}">
+                    <td style="color:var(--text-muted);font-size:0.72rem;font-weight:600;">{{ forloop.counter }}</td>
+                    <td><span class="badge-style">{{ sr.style|default:"—" }}</span></td>
+                    <td><span class="badge-size">{{ sr.size|default:"—" }}</span></td>
+                    <td><span class="badge-qty">{{ sr.qty|default:"—" }}</span></td>
+                    <td class="mono">{{ sr.upc|default:"—" }}</td>
+                    <td class="mono">{{ sr.ean|default:"—" }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </div><!-- /tc-po-block -->
+        {% endif %}
+        {% endfor %}
+
+      </div><!-- /tcContainer -->
+
+      {% else %}
+      <div class="empty-state">
+        <i class="bi bi-grid-3x3-gap-fill"></i>No table data available.
+      </div>
+      {% endif %}
+
+    </div><!-- /table-tab -->
+
+  </div><!-- /glass-card -->
+
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  /* Tab switching */
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  /* Table Comparison search */
+  const tcSearch = document.getElementById('tcSearch');
+  if (tcSearch) {
+    tcSearch.addEventListener('input', () => {
+      const q = tcSearch.value.toLowerCase();
+      document.querySelectorAll('#tcContainer .tc-po-block').forEach(block => {
+        const poText = (block.dataset.po || '').toLowerCase();
+        const rows   = block.querySelectorAll('tbody tr');
+        let anyRowVisible = false;
+
+        rows.forEach(tr => {
+          const rowText = (tr.dataset.row || '').toLowerCase() + ' ' + poText;
+          const show    = !q || rowText.includes(q);
+          tr.style.display = show ? '' : 'none';
+          if (show) anyRowVisible = true;
+        });
+
+        block.style.display = (!q || anyRowVisible || poText.includes(q)) ? '' : 'none';
+      });
+    });
+  }
+</script>
+{% endblock %}

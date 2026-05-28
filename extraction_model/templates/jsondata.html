@@ -1,0 +1,1941 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Extraction Agent | Extracted Data{% endblock %}
+
+{% block extra_head %}
+<style>
+  /* ================= VIEWPORT LAYOUT ================= */
+  .app-viewport {
+    display: flex;
+    flex-grow: 1;
+    overflow: hidden;
+    padding: 1.5rem;
+    gap: 1.5rem;
+  }
+
+  .control-panel {
+    width: 360px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .data-workspace {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  /* ── Page wrapper ── */
+  .page-wrapper-inner {
+    background: #f8fafc;
+    min-height: 100vh;
+  }
+
+  /* ── Back button ── */
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #64748b;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    text-decoration: none;
+    padding: 7px 14px 7px 10px;
+    border-radius: 10px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    transition: all 0.15s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+  .back-btn:hover {
+    border-color: var(--royal-blue);
+    color: var(--royal-blue);
+    box-shadow: 0 2px 8px rgba(0,56,168,0.1);
+  }
+  .back-btn i { font-size: 0.95rem; }
+
+  /* ── Page heading ── */
+  .file-page-title {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 800;
+    font-size: 1.55rem;
+    color: #0f172a;
+    letter-spacing: -0.5px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .file-page-title .file-icon {
+    width: 40px; height: 40px;
+    background: #eff6ff;
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--royal-blue);
+    font-size: 1.2rem;
+    flex-shrink: 0;
+  }
+
+  .hover-primary {
+    transition: all 0.2s ease;
+  }
+
+  .hover-primary:hover {
+    color: var(--royal-blue) !important;
+    transform: translateX(-4px);
+  }
+
+  .tracking-wider {
+    letter-spacing: 1px;
+  }
+
+  /* ================= ACCORDION DESIGN ================= */
+  .accordion {
+    --bs-accordion-bg: transparent;
+    --bs-accordion-border-color: #e2e8f0;
+  }
+
+  .accordion-item {
+    background: white;
+    border: 1px solid #e2e8f0;
+    margin-bottom: 14px;
+    border-radius: 16px !important;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    transition: box-shadow 0.2s;
+  }
+  .accordion-item:hover {
+    box-shadow: 0 4px 16px rgba(0,56,168,0.08);
+  }
+
+  .accordion-button {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 700;
+    color: var(--text-main);
+    padding: 1.1rem 1.25rem;
+    font-size: 0.92rem;
+    background: #fff;
+    gap: 10px;
+  }
+
+  .accordion-button:not(.collapsed) {
+    background: linear-gradient(to right, #f0f7ff, #fafcff);
+    color: var(--royal-blue);
+    box-shadow: none;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .accordion-button::after {
+    filter: grayscale(1) brightness(0.5);
+  }
+
+  .accordion-button .file-type-badge {
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+    margin-left: 4px;
+  }
+
+  /* ================= TAB DESIGN ================= */
+  .nav-tabs {
+    border-bottom: 2px solid #e2e8f0;
+    gap: 4px;
+  }
+
+  .nav-tabs .nav-link {
+    border: none;
+    color: #94a3b8;
+    font-weight: 600;
+    font-size: 0.75rem;
+    padding: 8px 14px;
+    transition: all 0.15s;
+    border-radius: 8px 8px 0 0;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+
+  .nav-tabs .nav-link.active {
+    color: var(--royal-blue);
+    background: #eff6ff;
+    border-bottom: 3px solid var(--royal-blue);
+    font-weight: 700;
+  }
+
+  .nav-tabs .nav-link:hover:not(.active) {
+    color: #334155;
+    background: #f8fafc;
+  }
+
+  /* ================= CARD & CONTENT ================= */
+  .card {
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px 22px !important;
+    background: white;
+    margin-bottom: 18px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+  }
+
+  h1 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 800;
+    color: var(--deep-navy);
+    font-size: 1.75rem;
+    letter-spacing: -0.5px;
+  }
+
+  h4 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 700;
+    color: var(--deep-navy);
+    font-size: 0.88rem;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #64748b;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #f1f5f9;
+    margin-bottom: 1.1rem;
+  }
+
+  h5, h6 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 700;
+    color: var(--deep-navy);
+    margin-bottom: 0.75rem;
+  }
+
+  .text-primary { color: var(--royal-blue) !important; }
+
+  /* ================= TABLE DESIGN ================= */
+  .table {
+    font-size: 0.85rem;
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+  }
+
+  .table thead th {
+    background: #f1f5f9 !important;
+    color: var(--text-muted) !important;
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    letter-spacing: 0.5px;
+    padding: 12px 15px;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .table tbody td {
+    padding: 12px 15px;
+    color: var(--text-main);
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .table-striped tbody tr:nth-of-type(odd) {
+    background-color: #fafcfe;
+  }
+
+  th[style*="width:140px"], .key-col {
+    background: #f8fafc !important;
+    color: var(--deep-navy) !important;
+    font-weight: 600 !important;
+    width: 220px !important;
+    white-space: normal;
+    word-break: break-word;
+    min-width: 220px;
+    max-width: 300px;
+  }
+
+  /* ================= SKELETON SHIMMER DESIGN ================= */
+  .skeleton-cell {
+    display: block;
+    height: 14px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #eef2f7 25%, #f8fafc 37%, #eef2f7 63%);
+    background-size: 400% 100%;
+    animation: shimmer 1.25s ease-in-out infinite;
+  }
+  .skeleton-cell.short  { width: 55px; }
+  .skeleton-cell.medium { width: 115px; }
+  .skeleton-cell.long   { width: 100%; max-width: 280px; }
+  .skeleton-cell.pill   { width: 78px; height: 24px; border-radius: 6px; }
+
+  @keyframes shimmer {
+    0% { background-position: 100% 0; }
+    100% { background-position: 0 0; }
+  }
+
+  /* ================= BUTTONS ================= */
+  .btn-outline-primary {
+    border-color: var(--royal-blue);
+    color: var(--royal-blue);
+    font-weight: 600;
+    font-size: 0.78rem;
+    border-radius: 8px;
+    padding: 6px 14px;
+    letter-spacing: 0.2px;
+  }
+
+  .btn-outline-primary:hover {
+    background: var(--royal-blue);
+    color: white;
+    box-shadow: 0 3px 10px rgba(0,56,168,0.2);
+  }
+
+  .btn-success {
+    background: linear-gradient(135deg, #0046af, #0038a8);
+    border: none;
+    padding: 7px 16px;
+    font-weight: 700;
+    font-size: 0.78rem;
+    border-radius: 9px;
+    letter-spacing: 0.2px;
+    box-shadow: 0 2px 8px rgba(0,56,168,0.2);
+    transition: all 0.15s;
+  }
+
+  .btn-success:hover {
+    background: linear-gradient(135deg, #003b94, #002f84);
+    box-shadow: 0 4px 14px rgba(0,56,168,0.3);
+    transform: translateY(-1px);
+  }
+
+  .btn-secondary {
+    background: #64748b;
+    border: none;
+    font-weight: 600;
+    font-size: 0.78rem;
+    border-radius: 9px;
+  }
+
+  /* ================= UTILS ================= */
+  pre {
+    background: #1e293b;
+    color: #e2e8f0;
+    padding: 15px;
+    border-radius: 8px;
+    font-family: 'Monaco', 'Consolas', monospace;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    font-size: 13px;
+  }
+
+  hr { border-top: 1px solid var(--border-color); opacity: 1; margin: 30px 0; }
+
+  .badge {
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+  }
+
+  .table-dark {
+    background: #f1f5f9 !important;
+    color: var(--text-muted) !important;
+  }
+
+  .table-dark th {
+    background: #f1f5f9 !important;
+    color: var(--text-muted) !important;
+  }
+
+  .table-light {
+    background: #f8fafc !important;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% block nav_links %}
+  {% endblock %}
+<div class="container" style="padding-top: 2rem; padding-bottom: 48px;">
+  <div class="mb-4">
+    <a href="javascript:history.back()" class="back-btn">
+      <i class="bi bi-arrow-left"></i>
+      <span>Back</span>
+    </a>
+  </div>
+
+  <div class="d-flex align-items-center gap-3 mb-4">
+    <div class="file-icon" style="width:44px;height:44px;background:#eff6ff;border-radius:14px;display:flex;align-items:center;justify-content:center;color:var(--royal-blue);font-size:1.3rem;flex-shrink:0;box-shadow:0 2px 8px rgba(0,56,168,0.1);">
+      <i class="bi bi-folder2-open"></i>
+    </div>
+    <div>
+      <h1 class="mb-0" style="font-size:1.5rem;">File {{ display_id }}</h1>
+      <p class="text-muted mb-0" style="font-size:0.78rem;margin-top:2px;">Extracted document data — expand a file to view results</p>
+    </div>
+  </div>
+
+  <div class="accordion" id="filesAccordion">
+    {% for f in files %}
+    {% with f.extension|lower as ext %}
+    <div class="accordion-item">
+      <h2 class="accordion-header" id="heading{{ forloop.counter }}">
+        <button class="accordion-button {% if not forloop.first %}collapsed{% endif %}"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#collapse{{ forloop.counter }}"
+                id="fileAccordionBtn{{ forloop.counter }}"
+                data-file-id="{{ f.file_id }}"
+                data-filename="{{ f.display_name }}">
+          {{ f.display_name }} ({{ f.file_type }})
+        </button>
+      </h2>
+
+      <div id="collapse{{ forloop.counter }}"
+           class="accordion-collapse collapse {% if forloop.first %}show{% endif %}"
+           data-file-id="{{ f.file_id }}"
+           data-file-index="{{ forloop.counter }}"
+           data-api-url="{% url 'api_job_file_extraction' job.id f.file_id %}"
+           data-bs-parent="#filesAccordion">
+        <div class="accordion-body">
+          {% if lazy_detail %}
+            <div id="lazyFileBody{{ forloop.counter }}" class="lazy-file-body" data-file-id="{{ f.file_id }}" data-file-index="{{ forloop.counter }}">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex gap-3 border-bottom pb-2 flex-grow-1">
+                  <div class="skeleton-cell medium" style="height: 18px;"></div>
+                  <div class="skeleton-cell medium" style="height: 18px;"></div>
+                  <div class="skeleton-cell medium" style="height: 18px;"></div>
+                </div>
+                <div class="d-flex gap-2 ms-3">
+                  <div class="skeleton-cell pill"></div>
+                  <div class="skeleton-cell pill" style="background: #e2e8f0;"></div>
+                </div>
+              </div>
+              <div class="card p-4">
+                <div class="skeleton-cell medium mb-4" style="height: 22px;"></div>
+                <div class="table-responsive">
+                  <table class="table table-bordered mb-0">
+                    <thead>
+                      <tr>
+                        <th><div class="skeleton-cell short"></div></th>
+                        <th><div class="skeleton-cell medium"></div></th>
+                        <th><div class="skeleton-cell long"></div></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for i in "123" %}
+                      <tr>
+                        <td><div class="skeleton-cell short"></div></td>
+                        <td><div class="skeleton-cell medium"></div></td>
+                        <td><div class="skeleton-cell long"></div></td>
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          {% else %}
+
+          {% if f.file_type == "pdf" or f.file_type == "excel" %}
+
+  {% if f.is_converted_pdf or f.file_type == "excel" %}
+    {# ✅ Converted from Excel → show Excel-style view #}
+    <div id="tabView{{ forloop.counter }}">
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+
+    <ul class="nav nav-tabs" id="dataTabs{{ forloop.counter }}" role="tablist">
+      <li class="nav-item">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#header{{ forloop.counter }}">
+          Header Info
+        </button>
+      </li>
+      <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#otherinfo{{ forloop.counter }}">
+          Other Info
+        </button>
+      </li>
+      <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#grouped{{ forloop.counter }}">
+          Grouped Sections
+        </button>
+      </li>
+      <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#excel{{ forloop.counter }}">
+          Excel Tables
+        </button>
+      </li>
+      <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#cleaned{{ forloop.counter }}">
+          Cleaned Tables
+        </button>
+      </li>
+      <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#fulltext{{ forloop.counter }}">
+          Full Text
+        </button>
+      </li>
+    </ul>
+
+    {# ── Doc 2 addition: QC Mode + QC Download buttons side by side ── #}
+    <div class="d-flex gap-2">
+      <button class="btn btn-sm btn-outline-primary combined-btn"
+              data-index="{{ forloop.counter }}">
+        QC Mode
+      </button>
+      <a class="btn btn-sm btn-success"
+         href="{% url 'qc_job_file_extraction_download' job.id f.file_id %}">
+        QC Download
+      </a>
+    </div>
+
+    </div>
+
+    <div class="tab-content mt-3">
+
+      <div class="tab-pane fade show active" id="header{{ forloop.counter }}">
+        <div id="headerSection{{ forloop.counter }}">
+          <div class="card p-3">
+            <h4>Header Information (Page Wise)</h4>
+
+            {% if f.data.page_wise %}
+              {% for page, pdata in f.data.page_wise.items %}
+
+                <h5 class="mt-4 text-primary">
+                  <i class="bi bi-file-earmark-text me-2"></i>
+                  {{ page|title }}
+                </h5>
+
+                {% if pdata.header_information %}
+                  <div class="table-responsive" style="border-radius: 8px;">
+                    <table class="table table-bordered table-striped mb-3">
+                      <tbody>
+                        {% for item in pdata.header_information %}
+                          {% for key, value in item.items %}
+                            <tr>
+                              <th class="key-col">{{ key }}</th>
+                              <td style="min-width: 250px; word-break: break-word;">
+                                {{ value|default_if_none:"—" }}
+                              </td>
+                            </tr>
+                          {% endfor %}
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                {% else %}
+                  <p class="text-muted small italic ps-2">No header data identified.</p>
+                {% endif %}
+
+                {% if not forloop.last %}<hr class="opacity-25 my-4">{% endif %}
+
+              {% endfor %}
+            {% else %}
+              <div class="text-center py-4">
+                <p class="text-muted">No page-wise header information found.</p>
+              </div>
+            {% endif %}
+
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-pane fade" id="otherinfo{{ forloop.counter }}">
+        <div id="otherInfoSection{{ forloop.counter }}">
+          <div class="card p-3">
+            <h4>Other Information (Page Wise)</h4>
+
+            {% if f.data.page_wise %}
+              {% for page, pdata in f.data.page_wise.items %}
+                <h5 class="mt-3 text-primary">{{ page }}</h5>
+
+                {% if pdata.other_information %}
+                  <table class="table table-bordered table-striped mb-3">
+                    <tbody>
+                      {% for key, value in pdata.other_information.items %}
+                        <tr>
+                          <th class="key-col">{{ key }}</th>
+                          <td>{{ value }}</td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                {% else %}
+                  <p class="text-muted">No other data</p>
+                {% endif %}
+
+              {% endfor %}
+            {% endif %}
+
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-pane fade" id="grouped{{ forloop.counter }}">
+        <div id="groupedSection{{ forloop.counter }}">
+          <div class="card p-3">
+            <h4>Grouped Sections</h4>
+            {% if f.data.grouped_sections %}
+              {% for section in f.data.grouped_sections %}
+                <div class="mb-3">
+                  <h5 style="color:#0d6efd;">{{ section.heading }}</h5>
+                  {% if section.items %}
+                    <ul style="margin:0; padding-left:18px;">
+                      {% for line in section.items %}<li>{{ line }}</li>{% endfor %}
+                    </ul>
+                  {% else %}
+                    <p class="text-muted">No items under this section.</p>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            {% else %}
+              <p class="text-muted">No grouped sections found.</p>
+            {% endif %}
+          </div>
+        </div>
+        <div class="mt-2">
+          <button class="btn btn-sm btn-success download-combined-btn"
+                  data-index="{{ forloop.counter }}">
+            ⬇ Download All
+          </button>
+        </div>
+      </div>
+
+      <div class="tab-pane fade" id="excel{{ forloop.counter }}">
+        <div id="excelSection{{ forloop.counter }}">
+          <div class="card p-3">
+            <h4>Excel Tables</h4>
+            {% if f.data.excel_tables %}
+              {% for page, tables in f.data.excel_tables.items %}
+                <h5 class="mt-3 text-primary">📄 {{ page|title|cut:"_"|join:" " }}</h5>
+                {% for table in tables %}
+                  <div class="mb-4" style="overflow-x:auto; max-width:100%;">
+                    <table class="table table-bordered table-striped mb-0">
+                      <thead>
+                        <tr>
+                          {% for key in table.0.keys %}<th>{{ key }}</th>{% endfor %}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for row in table %}
+                          <tr>{% for val in row.values %}<td>{{ val }}</td>{% endfor %}</tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                {% endfor %}
+              {% endfor %}
+            {% else %}
+              <p class="text-muted">No Excel table data.</p>
+            {% endif %}
+          </div>
+        </div>
+        <div class="mt-2">
+          <button class="btn btn-sm btn-success"
+                  onclick="downloadSectionTables('excelSection{{ forloop.counter }}','excel_tables_{{ forloop.counter }}.xlsx')">
+            ⬇ Download
+          </button>
+        </div>
+      </div>
+
+      <div class="tab-pane fade" id="cleaned{{ forloop.counter }}">
+        <div id="cleanedSection{{ forloop.counter }}">
+          <div class="card p-3">
+            <h4>Cleaned Tables</h4>
+            {% if f.data.tables_json %}
+              {% for page, tables in f.data.tables_json.items %}
+                <h5 class="mt-3">{{ page }}</h5>
+                {% for table in tables %}
+                  <div style="overflow-x:auto; max-width:100%;">
+                    <table class="table table-bordered table-striped mb-4">
+                      <thead>
+                        <tr>
+                          {% if table|length > 0 %}
+                            {% for key in table.0.keys %}<th>{{ key }}</th>{% endfor %}
+                          {% endif %}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for row in table %}
+                          <tr>{% for val in row.values %}<td>{{ val|default_if_none:"" }}</td>{% endfor %}</tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                {% endfor %}
+              {% endfor %}
+            {% else %}
+              <p class="text-muted">No cleaned tables found.</p>
+            {% endif %}
+          </div>
+        </div>
+        <div class="mt-2">
+          <button class="btn btn-sm btn-success"
+                  onclick="downloadSectionTables('cleanedSection{{ forloop.counter }}','cleaned_tables_{{ forloop.counter }}.xlsx')">
+            ⬇ Download
+          </button>
+        </div>
+      </div>
+
+      <div class="tab-pane fade" id="fulltext{{ forloop.counter }}">
+        <div id="fulltextSection{{ forloop.counter }}">
+          <div class="card p-3">
+            <h4>Full Text</h4>
+            {% if f.data.full_text %}
+              {% for page, lines in f.data.full_text.items %}
+                <div class="mb-3">
+                  <h6 class="text-primary">{{ page }}</h6>
+                  <div style="overflow-x:auto;">
+                    <table class="table table-sm table-bordered">
+                      <tbody>
+                        {% for k, v in lines.items %}
+                          <tr><th style="width:140px;">{{ k }}</th><td style="white-space:normal;">{{ v }}</td></tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              {% endfor %}
+            {% else %}
+              <p class="text-muted">No full text found.</p>
+            {% endif %}
+          </div>
+        </div>
+        <div class="mt-2">
+          <button class="btn btn-sm btn-success"
+                  onclick="downloadSectionTables('fulltextSection{{ forloop.counter }}','full_text_{{ forloop.counter }}.xlsx')">
+            ⬇ Download
+          </button>
+        </div>
+      </div>
+
+    </div>
+    </div>
+
+    <div id="combinedView{{ forloop.counter }}" style="display:none;">
+      <div class="card p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h4 class="mb-0">📄 Combined View</h4>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-secondary combined-btn"
+                    data-index="{{ forloop.counter }}">
+              ⬅ Back to Tabs
+            </button>
+          </div>
+        </div>
+        <div id="combinedContent{{ forloop.counter }}"></div>
+        <button class="btn btn-sm btn-success download-combined-btn"
+                data-index="{{ forloop.counter }}">
+          ⬇ Download All
+        </button>
+      </div>
+    </div>
+
+  {% else %}
+    {# ✅ Direct uploaded PDF → show PDF-only view #}
+    <div id="pdfTabView{{ forloop.counter }}">
+
+      <div class="d-flex justify-content-between align-items-center mb-2">
+
+        <ul class="nav nav-tabs" id="pdfTabs{{ forloop.counter }}" role="tablist">
+          <li class="nav-item">
+            <button class="nav-link active"
+                    data-bs-toggle="tab"
+                    data-bs-target="#pdfkv{{ forloop.counter }}">
+              Key Values
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link"
+                    data-bs-toggle="tab"
+                    data-bs-target="#pdftables{{ forloop.counter }}">
+              Tables
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link"
+                    data-bs-toggle="tab"
+                    data-bs-target="#pdffulltext{{ forloop.counter }}">
+              Full Text
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link"
+                    data-bs-toggle="tab"
+                    data-bs-target="#pdfitemview{{ forloop.counter }}">
+              Item View
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link"
+                    data-bs-toggle="tab"
+                    data-bs-target="#pdflabelinfo{{ forloop.counter }}">
+              Label Info
+            </button>
+          </li>
+        </ul>
+
+        {# ── Doc 2 addition: QC Mode + QC Download buttons side by side ── #}
+        <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-outline-primary pdf-combined-btn"
+                  data-index="{{ forloop.counter }}">
+            QC Mode
+          </button>
+          <a class="btn btn-sm btn-success"
+             href="{% url 'qc_job_file_extraction_download' job.id f.file_id %}">
+            QC Download
+          </a>
+        </div>
+
+      </div>
+
+      <div class="tab-content mt-3">
+
+        <div class="tab-pane fade show active" id="pdfkv{{ forloop.counter }}">
+          <div id="pdfKvSection{{ forloop.counter }}">
+            <div class="card p-3">
+              <h4>PDF Key Value Pairs</h4>
+
+              {% if f.data.pdf_kv_pairs %}
+                {% for page, rows in f.data.pdf_kv_pairs.items %}
+                  <div class="mb-3">
+                    <h6 class="text-primary">{{ page }}</h6>
+
+                    {% if rows %}
+                      <div style="overflow-x:auto;">
+                        <table class="table table-bordered table-striped">
+                          <thead class="table-dark">
+                            <tr>
+                              <th>Key</th>
+                              <th>Value</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {% for row in rows %}
+                            <tr {% if "item code" in row.key|lower %}
+                                style="background:linear-gradient(90deg,#eef4ff 0%,#f8fbff 100%);border-left:5px solid #2563eb;box-shadow:inset 0 0 0 1px rgba(37,99,235,0.08);"
+                                {% endif %}>
+                              <td style="vertical-align:middle; padding:12px 14px;">
+                                {% if "item code" in row.key|lower %}
+                                  <span style="background:linear-gradient(135deg,#2563eb,#1d4ed8);color:white;padding:5px 12px;border-radius:8px;font-size:11px;font-weight:700;letter-spacing:0.7px;text-transform:uppercase;box-shadow:0 2px 6px rgba(37,99,235,0.25);">
+                                    Item Code
+                                  </span>
+                                {% else %}
+                                  {{ row.key }}
+                                {% endif %}
+                              </td>
+                              <td style="vertical-align:middle; padding:12px 14px;">
+                                {% if "item code" in row.key|lower %}
+                                  <span style="font-size:15px;font-weight:700;color:#0f172a;letter-spacing:0.4px;">
+                                    {{ row.value }}
+                                  </span>
+                                {% else %}
+                                  {{ row.value }}
+                                {% endif %}
+                              </td>
+                            </tr>
+                            {% endfor %}
+                          </tbody>
+                        </table>
+                      </div>
+                    {% else %}
+                      <p class="text-muted">No key-values on this page.</p>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+              {% else %}
+                <p class="text-muted">No key-values found for this PDF.</p>
+              {% endif %}
+
+            </div>
+          </div>
+
+          <div class="mt-2">
+            <button class="btn btn-sm btn-success"
+                    onclick="downloadSectionTables('pdfKvSection{{ forloop.counter }}','pdf_key_values_{{ forloop.counter }}.xlsx')">
+              ⬇ Download
+            </button>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="pdftables{{ forloop.counter }}">
+          <div id="pdfTableSection{{ forloop.counter }}">
+            <div class="card p-3">
+              <h4>PDF Tables</h4>
+
+              {% if f.data.pdf_tables %}
+                {% for page, tables in f.data.pdf_tables.items %}
+                  <div class="mb-4">
+                    <h6 class="text-primary">{{ page }}</h6>
+
+                    {% if tables %}
+                      {% for table in tables %}
+                        <div class="mb-3" style="overflow-x:auto; max-width:100%;">
+                          <table class="table table-bordered table-striped mb-0">
+                            <thead class="table-dark">
+                              <tr>
+                                {% if table|length > 0 %}
+                                  {% for key in table.0.keys %}
+                                    <th>{{ key }}</th>
+                                  {% endfor %}
+                                {% endif %}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {% for row in table %}
+                                <tr>
+                                  {% for val in row.values %}
+                                    <td>{{ val }}</td>
+                                  {% endfor %}
+                                </tr>
+                              {% endfor %}
+                            </tbody>
+                          </table>
+                        </div>
+                      {% endfor %}
+                    {% else %}
+                      <p class="text-muted">No tables on this page.</p>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+              {% else %}
+                <p class="text-muted">No tables found for this PDF.</p>
+              {% endif %}
+
+            </div>
+          </div>
+
+          <div class="mt-2">
+            <button class="btn btn-sm btn-success"
+                    onclick="downloadSectionTables('pdfTableSection{{ forloop.counter }}','pdf_tables_{{ forloop.counter }}.xlsx')">
+              ⬇ Download
+            </button>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="pdffulltext{{ forloop.counter }}">
+          <div id="pdfFullTextSection{{ forloop.counter }}">
+            <div class="card p-3">
+              <h4>PDF Full Text</h4>
+
+              {% if f.data.pdf_full_text %}
+                {% for page, lines in f.data.pdf_full_text.items %}
+                  <div class="mb-3">
+                    <h6 class="text-primary">{{ page }}</h6>
+                    <div style="overflow-x:auto;">
+                      <table class="table table-sm table-bordered">
+                        <tbody>
+                          {% for k, v in lines.items %}
+                            <tr><th style="width:140px;">{{ k }}</th><td style="white-space:normal;">{{ v }}</td></tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                {% endfor %}
+              {% else %}
+                <p class="text-muted">No full text found.</p>
+              {% endif %}
+
+            </div>
+          </div>
+
+          <div class="mt-2">
+            <button class="btn btn-sm btn-success"
+                    onclick="downloadSectionTables('pdfFullTextSection{{ forloop.counter }}','pdf_full_text_{{ forloop.counter }}.xlsx')">
+              ⬇ Download
+            </button>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="pdfitemview{{ forloop.counter }}">
+          <div class="card p-3">
+            <h4>Item Code + Tables</h4>
+
+            {% if f.data.pdf_kv_pairs %}
+              {% for page, rows in f.data.pdf_kv_pairs.items %}
+
+                <h5 class="text-primary">{{ page }}</h5>
+
+                <table class="table table-bordered table-sm mb-3">
+                  <tbody>
+                    {% for row in rows %}
+                      {% if row.key|lower == "item code" %}
+                        <tr>
+                          <th style="width:200px;">Item Code</th>
+                          <td>{{ row.value }}</td>
+                        </tr>
+                      {% endif %}
+                    {% endfor %}
+                  </tbody>
+                </table>
+
+                {% if f.data.pdf_tables %}
+                  {% for tpage, tables in f.data.pdf_tables.items %}
+                    {% if tpage == page %}
+                      {% for table in tables %}
+                        <div style="overflow-x:auto;">
+                          <table class="table table-bordered table-striped mb-4">
+                            <thead>
+                              <tr>
+                                {% if table|length > 0 %}
+                                  {% for key in table.0.keys %}
+                                    <th>{{ key }}</th>
+                                  {% endfor %}
+                                {% endif %}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {% for trow in table %}
+                                <tr>
+                                  {% for val in trow.values %}
+                                    <td>{{ val }}</td>
+                                  {% endfor %}
+                                </tr>
+                              {% endfor %}
+                            </tbody>
+                          </table>
+                        </div>
+                      {% endfor %}
+                    {% endif %}
+                  {% endfor %}
+                {% endif %}
+
+              {% endfor %}
+            {% endif %}
+
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="pdflabelinfo{{ forloop.counter }}">
+          <div class="card p-3">
+            <h4 class="mb-4" style="color: var(--deep-navy);">🏷️ Label Info</h4>
+
+            <div id="seasonData{{ forloop.counter }}"
+                 style="display:none;"
+                 data-kv='{% autoescape off %}[{% for page, rows in f.data.pdf_kv_pairs.items %}{% for row in rows %}{"key":"{{ row.key }}","value":"{{ row.value }}"},{% endfor %}{% endfor %}]{% endautoescape %}'>
+            </div>
+
+            <div id="seasonBanner{{ forloop.counter }}" class="mb-4 p-3"
+                 style="background:linear-gradient(135deg,#eef4ff,#f0f9ff);border-radius:12px;border-left:5px solid var(--royal-blue);display:none;">
+              <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);">Season</span>
+              <div id="seasonValue{{ forloop.counter }}"
+                   style="font-size:1.4rem;font-weight:800;color:var(--deep-navy);margin-top:4px;">
+              </div>
+            </div>
+
+            {{ f.data.pdf_tables|json_script:"labelTableData_raw" }}
+            <script id="labelTableData{{ forloop.counter }}" type="application/json">
+            </script>
+            <script>
+              (function() {
+                var raw = document.getElementById("labelTableData_raw");
+                var target = document.getElementById("labelTableData{{ forloop.counter }}");
+                if (raw && target) target.textContent = raw.textContent;
+                if (raw) raw.remove();
+              })();
+            </script>
+
+            <div id="labelCards{{ forloop.counter }}"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div id="pdfCombinedView{{ forloop.counter }}" style="display:none;">
+      <div class="card p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h4 class="mb-0">📄 PDF Combined View (QC)</h4>
+          <button class="btn btn-sm btn-secondary pdf-combined-btn"
+                  data-index="{{ forloop.counter }}">
+            ⬅ Back to Tabs
+          </button>
+        </div>
+        <div id="pdfCombinedContent{{ forloop.counter }}"></div>
+        <button class="btn btn-sm btn-success pdf-download-combined-btn"
+                data-index="{{ forloop.counter }}">
+          ⬇ Download All
+        </button>
+      </div>
+    </div>
+
+  {% endif %}
+
+          {% elif f.file_type == "image" %}
+          <div id="imageSection{{ forloop.counter }}">
+
+            <div class="card p-3">
+              <h5>Invoice Info</h5>
+              {% if f.data.invoice_info %}
+                <table class="table table-sm table-bordered">
+                  <thead>
+                    <tr class="table-light">
+                      <th>Key</th>
+                      <th>Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for key, value in f.data.invoice_info.items %}
+                      <tr>
+                        <td><strong>{{ key }}</strong></td>
+                        <td>{{ value }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              {% else %}
+                <p class="text-muted">No extracted data found.</p>
+              {% endif %}
+            </div>
+
+            <div class="card p-3">
+              <h5>Company Info</h5>
+              {% if f.data.company_info %}
+                <div style="overflow-x:auto;">
+                  <table class="table table-sm table-bordered">
+                    <thead>
+                      <tr class="table-light">
+                        <th>Key</th>
+                        <th>Value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for key, value in f.data.company_info.items %}
+                        <tr>
+                          <td><strong>{{ key }}</strong></td>
+                          <td>{{ value }}</td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              {% else %}
+                <p class="text-muted">No extracted data found.</p>
+              {% endif %}
+            </div>
+
+            <div class="card p-3">
+              <h5>Contact Info</h5>
+              {% if f.data.contact_info %}
+                <table class="table table-sm table-bordered">
+                  <thead>
+                    <tr class="table-light">
+                      <th>Key</th>
+                      <th>Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for key, value in f.data.contact_info.items %}
+                      <tr>
+                        <td><strong>{{ key }}</strong></td>
+                        <td>{{ value }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              {% else %}
+                <p class="text-muted">No extracted data found.</p>
+              {% endif %}
+            </div>
+
+            <div class="card p-3">
+              <h5>Financial Info</h5>
+              {% if f.data.financial_info %}
+                <table class="table table-sm table-bordered">
+                  <thead>
+                    <tr class="table-light">
+                      <th>Key</th>
+                      <th>Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for key, value in f.data.financial_info.items %}
+                      <tr>
+                        <td><strong>{{ key }}</strong></td>
+                        <td>{{ value }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              {% else %}
+                <p class="text-muted">No extracted data found.</p>
+              {% endif %}
+            </div>
+
+            <div class="card p-3">
+              <h5>Table Data</h5>
+              {% if f.data.table_data %}
+                {% for header, data in f.data.table_data.items %}
+                  <h6 class="mt-3">{{ header }}</h6>
+                  {% if data.rows %}
+                    <div style="overflow-x:auto;">
+                      <table class="table table-sm table-bordered">
+                        <thead>
+                          <tr class="table-light">
+                            {% for col in data.rows.0.keys %}
+                              <th>{{ col }}</th>
+                            {% endfor %}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {% for row in data.rows %}
+                            <tr>
+                              {% for val in row.values %}
+                                <td>{{ val }}</td>
+                              {% endfor %}
+                            </tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                    </div>
+                  {% else %}
+                    <p class="text-muted">No rows found for {{ header }}.</p>
+                  {% endif %}
+                {% endfor %}
+              {% else %}
+                <p class="text-muted">No table data found.</p>
+              {% endif %}
+            </div>
+
+            <div class="card p-3">
+              <h5>Other Extracted Data</h5>
+              {% if f.data.other_extracted_data %}
+                <table class="table table-sm table-bordered">
+                  <thead>
+                    <tr class="table-light">
+                      <th>Key</th>
+                      <th>Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for key, value in f.data.other_extracted_data.items %}
+                      <tr>
+                        <td><strong>{{ key }}</strong></td>
+                        <td>{{ value }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              {% else %}
+                <p class="text-muted">No extracted data found.</p>
+              {% endif %}
+            </div>
+
+            <div class="card p-3 mb-3">
+              <h5>Unpaired Keys</h5>
+              {% if f.data.unpaired_keys and f.data.unpaired_keys|length > 0 %}
+                {% for region in f.data.unpaired_keys %}
+                  <div class="mt-2">
+                    <div style="overflow-x:auto;">
+                      <table class="table table-bordered table-sm">
+                        <thead class="table-light">
+                          <tr>
+                            <th>Key</th>
+                            <th>Associated Text</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {% for key in region.keys %}
+                            <tr>
+                              <td>{{ key }}</td>
+                              <td>
+                                {% if region.text %}
+                                  {{ region.text|join:" " }}
+                                {% else %}
+                                  <span class="text-muted">No text available</span>
+                                {% endif %}
+                              </td>
+                            </tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                {% endfor %}
+              {% else %}
+                <p class="text-muted">No unpaired keys found.</p>
+              {% endif %}
+            </div>
+
+            <div class="card p-3 mb-3">
+              <h5>Unpaired Values</h5>
+              {% if f.data.unpaired_values and f.data.unpaired_values|length > 0 %}
+                {% for region in f.data.unpaired_values %}
+                  <div class="mt-2">
+                    <div style="overflow-x:auto;">
+                      <table class="table table-bordered table-sm">
+                        <thead class="table-light">
+                          <tr>
+                            <th>Value</th>
+                            <th>Associated Text</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {% for value in region.values %}
+                            <tr>
+                              <td>{{ value }}</td>
+                              <td>
+                                {% if region.text %}
+                                  {{ region.text|join:" " }}
+                                {% else %}
+                                  <span class="text-muted">No text available</span>
+                                {% endif %}
+                              </td>
+                            </tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                {% endfor %}
+              {% else %}
+                <p class="text-muted">No unpaired values found.</p>
+              {% endif %}
+            </div>
+
+            <div class="mt-2">
+              <button class="btn btn-sm btn-success"
+                      onclick="downloadSectionTables('imageSection{{ forloop.counter }}','image_data_{{ forloop.counter }}.xlsx')">
+                ⬇ Download
+              </button>
+            </div>
+
+          </div>
+
+          {% else %}
+            <p class="text-muted">No extraction data available for this file type.</p>
+          {% endif %}
+          {% endif %}
+
+        </div>
+      </div>
+    </div>
+    {% endwith %}
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<script>
+  function downloadSectionTables(sectionId, filename) {
+    const section = document.getElementById(sectionId);
+    const tables = section.querySelectorAll("table");
+    const lists = section.querySelectorAll("ul");
+    const preBlocks = section.querySelectorAll("pre");
+    const wb = XLSX.utils.book_new();
+
+    tables.forEach((table, idx) => {
+      const rows = [];
+      table.querySelectorAll("tr").forEach(tr => {
+        const cells = [];
+        tr.querySelectorAll("th, td").forEach(cell => {
+          cells.push(cell.innerText.trim());
+        });
+        rows.push(cells);
+      });
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, "Table" + (idx + 1));
+    });
+
+    if (lists.length > 0) {
+      const rows = [];
+      lists.forEach((ul) => {
+        ul.querySelectorAll("li").forEach(li => rows.push([li.innerText.trim()]));
+        rows.push([]);
+      });
+      if (rows.length > 0) {
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        XLSX.utils.book_append_sheet(wb, ws, "Lists");
+      }
+    }
+
+    preBlocks.forEach((pre, idx) => {
+      const text = pre.innerText.trim();
+      if (!text) return;
+      const ws = XLSX.utils.aoa_to_sheet([[text]]);
+      XLSX.utils.book_append_sheet(wb, ws, "Text" + (idx + 1));
+    });
+
+    if (wb.SheetNames.length === 0) {
+      alert("No data found in this section!");
+      return;
+    }
+
+    const sectionEl = document.getElementById(sectionId);
+    let uploadedName = filename;
+    if (sectionEl) {
+      const accordionBody = sectionEl.closest('.accordion-collapse');
+      if (accordionBody) {
+        const id = accordionBody.id.replace('collapse', '');
+        const btn = document.getElementById('fileAccordionBtn' + id);
+        if (btn && btn.dataset.filename) {
+          const baseName = btn.dataset.filename.replace(/\.[^/.]+$/, '');
+          uploadedName = baseName + '.xlsx';
+        }
+      }
+    }
+    XLSX.writeFile(wb, uploadedName);
+  }
+
+  const JOB_ID = "{{ job.id }}";
+  const CSRF_TOKEN = "{{ csrf_token }}";
+  const lazyLoadedFiles = new Set();
+
+  // ── Doc 2 addition: helper to build QC download URL for lazy-rendered files ──
+  function qcDownloadUrl(fileId) {
+    return `/api/jobs/${JOB_ID}/files/${fileId}/qc-extraction.xlsx`;
+  }
+
+  function escapeHtml(value) {
+    if (value === null || value === undefined) return "";
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderFlatKvTable(rows) {
+    if (!rows || rows.length === 0) return `<p class="text-muted">No key-values found.</p>`;
+    return `
+      <div style="overflow-x:auto;">
+        <table class="table table-bordered table-striped">
+          <thead class="table-dark"><tr><th>Key</th><th>Value</th></tr></thead>
+          <tbody>
+            ${rows.map(row => `
+              <tr>
+                <td>${escapeHtml(row.key || "")}</td>
+                <td>${escapeHtml(row.value || "")}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderObjectKvTable(obj) {
+    const entries = Object.entries(obj || {});
+    if (entries.length === 0) return `<p class="text-muted">No data found.</p>`;
+    return `
+      <div style="overflow-x:auto;">
+        <table class="table table-bordered table-striped">
+          <tbody>
+            ${entries.map(([key, value]) => `
+              <tr>
+                <th class="key-col">${escapeHtml(key)}</th>
+                <td>${escapeHtml(Array.isArray(value) ? value.join(", ") : value)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderDataTables(tablesByPage, emptyText) {
+    const pageEntries = Object.entries(tablesByPage || {});
+    if (pageEntries.length === 0) return `<p class="text-muted">${emptyText}</p>`;
+    return pageEntries.map(([page, tables]) => `
+      <div class="mb-4">
+        <h5 class="mt-3 text-primary">${escapeHtml(page)}</h5>
+        ${(tables || []).map(table => {
+          if (!table || table.length === 0) return `<p class="text-muted">No rows found.</p>`;
+          const headers = Object.keys(table[0] || {});
+          return `
+            <div class="mb-4" style="overflow-x:auto; max-width:100%;">
+              <table class="table table-bordered table-striped mb-0">
+                <thead class="table-dark">
+                  <tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join("")}</tr>
+                </thead>
+                <tbody>
+                  ${table.map(row => `
+                    <tr>${headers.map(h => `<td>${escapeHtml(row[h] ?? "")}</td>`).join("")}</tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>`;
+        }).join("")}
+      </div>`).join("");
+  }
+
+  function renderFullText(fullTextByPage) {
+    const pageEntries = Object.entries(fullTextByPage || {});
+    if (pageEntries.length === 0) return `<p class="text-muted">No full text found.</p>`;
+    return pageEntries.map(([page, lines]) => `
+      <div class="mb-3">
+        <h6 class="text-primary">${escapeHtml(page)}</h6>
+        <div style="overflow-x:auto;">
+          <table class="table table-sm table-bordered">
+            <tbody>
+              ${Object.entries(lines || {}).map(([key, value]) => `
+                <tr>
+                  <th style="width:140px;">${escapeHtml(key)}</th>
+                  <td style="white-space:normal;">${escapeHtml(value)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>`).join("");
+  }
+
+  function renderPageWiseSection(pageWise, mode) {
+    const pageEntries = Object.entries(pageWise || {});
+    if (pageEntries.length === 0) return `<p class="text-muted">No page-wise data found.</p>`;
+    return pageEntries.map(([page, pdata]) => {
+      if (mode === "header") {
+        const rows = (pdata.header_information || []).flatMap(item =>
+          Object.entries(item || {}).map(([key, value]) => ({ key, value }))
+        );
+        return `<h5 class="mt-4 text-primary">${escapeHtml(page)}</h5>${renderFlatKvTable(rows)}`;
+      }
+      return `<h5 class="mt-3 text-primary">${escapeHtml(page)}</h5>${renderObjectKvTable(pdata.other_information || {})}`;
+    }).join("");
+  }
+
+  function renderGroupedSections(sections) {
+    if (!sections || sections.length === 0) return `<p class="text-muted">No grouped sections found.</p>`;
+    return sections.map(section => `
+      <div class="mb-3">
+        <h5 style="color:#0d6efd;">${escapeHtml(section.heading || "")}</h5>
+        ${(section.items || []).length
+          ? `<ul style="margin:0; padding-left:18px;">${section.items.map(item => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
+          : `<p class="text-muted">No items under this section.</p>`}
+      </div>`).join("");
+  }
+
+  // ── Modified Asynchronous Render Layouts to use Shimmer Skeleton States dynamically before fetching completes ──
+  function renderExcelLike(idx, payload) {
+    const data = payload.data || {};
+    return `
+      <div id="tabView${idx}">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <ul class="nav nav-tabs" id="dataTabs${idx}" role="tablist">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#header${idx}">Header Info</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#otherinfo${idx}">Other Info</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#grouped${idx}">Grouped Sections</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#excel${idx}">Excel Tables</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#cleaned${idx}">Cleaned Tables</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#fulltext${idx}">Full Text</button></li>
+          </ul>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-outline-primary combined-btn" data-index="${idx}">QC Mode</button>
+            <a class="btn btn-sm btn-success" href="${qcDownloadUrl(payload.file_id)}">QC Download</a>
+          </div>
+        </div>
+        <div class="tab-content mt-3">
+          <div class="tab-pane fade show active" id="header${idx}">
+            <div id="headerSection${idx}"><div class="card p-3"><h4>Header Information (Page Wise)</h4>${renderPageWiseSection(data.page_wise, "header")}</div></div>
+          </div>
+          <div class="tab-pane fade" id="otherinfo${idx}">
+            <div id="otherInfoSection${idx}"><div class="card p-3"><h4>Other Information (Page Wise)</h4>${renderPageWiseSection(data.page_wise, "other")}</div></div>
+          </div>
+          <div class="tab-pane fade" id="grouped${idx}">
+            <div id="groupedSection${idx}"><div class="card p-3"><h4>Grouped Sections</h4>${renderGroupedSections(data.grouped_sections)}</div></div>
+          </div>
+          <div class="tab-pane fade" id="excel${idx}">
+            <div id="excelSection${idx}"><div class="card p-3"><h4>Excel Tables</h4>${renderDataTables(data.excel_tables, "No Excel table data.")}</div></div>
+            <div class="mt-2"><button class="btn btn-sm btn-success" onclick="downloadSectionTables('excelSection${idx}','excel_tables_${idx}.xlsx')">⬇ Download</button></div>
+          </div>
+          <div class="tab-pane fade" id="cleaned${idx}">
+            <div id="cleanedSection${idx}"><div class="card p-3"><h4>Cleaned Tables</h4>${renderDataTables(data.tables_json, "No cleaned tables found.")}</div></div>
+            <div class="mt-2"><button class="btn btn-sm btn-success" onclick="downloadSectionTables('cleanedSection${idx}','cleaned_tables_${idx}.xlsx')">⬇ Download</button></div>
+          </div>
+          <div class="tab-pane fade" id="fulltext${idx}">
+            <div id="fulltextSection${idx}"><div class="card p-3"><h4>Full Text</h4>${renderFullText(data.full_text)}</div></div>
+            <div class="mt-2"><button class="btn btn-sm btn-success" onclick="downloadSectionTables('fulltextSection${idx}','full_text_${idx}.xlsx')">⬇ Download</button></div>
+          </div>
+        </div>
+      </div>
+      <div id="combinedView${idx}" style="display:none;">
+        <div class="card p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">📄 Combined View</h4>
+            <button class="btn btn-sm btn-secondary combined-btn" data-index="${idx}">⬅ Back to Tabs</button>
+          </div>
+          <div id="combinedContent${idx}"></div>
+          <button class="btn btn-sm btn-success download-combined-btn" data-index="${idx}">⬇ Download All</button>
+        </div>
+      </div>`;
+  }
+
+  function renderPdfLike(idx, payload) {
+    const data = payload.data || {};
+    return `
+      <div id="pdfTabView${idx}">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <ul class="nav nav-tabs" id="pdfTabs${idx}" role="tablist">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#pdfkv${idx}">Key Values</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#pdftables${idx}">Tables</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#pdffulltext${idx}">Full Text</button></li>
+          </ul>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-outline-primary pdf-combined-btn" data-index="${idx}">QC Mode</button>
+            <a class="btn btn-sm btn-success" href="${qcDownloadUrl(payload.file_id)}">QC Download</a>
+          </div>
+        </div>
+        <div class="tab-content mt-3">
+          <div class="tab-pane fade show active" id="pdfkv${idx}">
+            <div id="pdfKvSection${idx}"><div class="card p-3"><h4>PDF Key Value Pairs</h4>
+              ${Object.entries(data.pdf_kv_pairs || {}).map(([page, rows]) => `<h6 class="text-primary">${escapeHtml(page)}</h6>${renderFlatKvTable(rows)}`).join("") || `<p class="text-muted">No key-values found for this PDF.</p>`}
+            </div></div>
+            <div class="mt-2"><button class="btn btn-sm btn-success" onclick="downloadSectionTables('pdfKvSection${idx}','pdf_key_values_${idx}.xlsx')">⬇ Download</button></div>
+          </div>
+          <div class="tab-pane fade" id="pdftables${idx}">
+            <div id="pdfTableSection${idx}"><div class="card p-3"><h4>PDF Tables</h4>${renderDataTables(data.pdf_tables, "No tables found for this PDF.")}</div></div>
+            <div class="mt-2"><button class="btn btn-sm btn-success" onclick="downloadSectionTables('pdfTableSection${idx}','pdf_tables_${idx}.xlsx')">⬇ Download</button></div>
+          </div>
+          <div class="tab-pane fade" id="pdffulltext${idx}">
+            <div id="pdfFullTextSection${idx}"><div class="card p-3"><h4>PDF Full Text</h4>${renderFullText(data.pdf_full_text)}</div></div>
+            <div class="mt-2"><button class="btn btn-sm btn-success" onclick="downloadSectionTables('pdfFullTextSection${idx}','pdf_full_text_${idx}.xlsx')">⬇ Download</button></div>
+          </div>
+        </div>
+      </div>
+      <div id="pdfCombinedView${idx}" style="display:none;">
+        <div class="card p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">📄 PDF Combined View (QC)</h4>
+            <button class="btn btn-sm btn-secondary pdf-combined-btn" data-index="${idx}">⬅ Back to Tabs</button>
+          </div>
+          <div id="pdfCombinedContent${idx}"></div>
+          <button class="btn btn-sm btn-success pdf-download-combined-btn" data-index="${idx}">⬇ Download All</button>
+        </div>
+      </div>`;
+  }
+
+  function renderImageLike(idx, payload) {
+    const data = payload.data || {};
+    return `
+      <div id="imageSection${idx}">
+        <div class="card p-3"><h5>Invoice Info</h5>${renderObjectKvTable(data.invoice_info)}</div>
+        <div class="card p-3"><h5>Company Info</h5>${renderObjectKvTable(data.company_info)}</div>
+        <div class="card p-3"><h5>Contact Info</h5>${renderObjectKvTable(data.contact_info)}</div>
+        <div class="card p-3"><h5>Financial Info</h5>${renderObjectKvTable(data.financial_info)}</div>
+        <div class="card p-3"><h5>Other Extracted Data</h5>${renderObjectKvTable(data.other_extracted_data)}</div>
+        <div class="mt-2"><button class="btn btn-sm btn-success" onclick="downloadSectionTables('imageSection${idx}','image_data_${idx}.xlsx')">⬇ Download</button></div>
+      </div>`;
+  }
+
+  function renderLazyPayload(idx, payload) {
+    if (payload.file_type === "excel" || payload.is_converted_pdf) return renderExcelLike(idx, payload);
+    if (payload.file_type === "pdf") return renderPdfLike(idx, payload);
+    if (payload.file_type === "image") return renderImageLike(idx, payload);
+    return `<p class="text-muted">No extraction data available for this file type.</p>`;
+  }
+
+  function loadLazyFile(collapseEl) {
+    if (!collapseEl) return;
+    const fileId = collapseEl.dataset.fileId;
+    const idx = collapseEl.dataset.fileIndex;
+    const apiUrl = collapseEl.dataset.apiUrl;
+    const target = document.getElementById("lazyFileBody" + idx);
+    if (!fileId || !idx || !apiUrl || !target || lazyLoadedFiles.has(fileId)) return;
+
+    fetch(apiUrl, {
+      headers: {
+        "X-Requested-With": "XMLHttpRequest",
+        "X-CSRFToken": CSRF_TOKEN
+      },
+      cache: "no-store"
+    })
+    .then(async resp => {
+      if (!resp.ok) {
+        const body = await resp.text();
+        let message = `Unable to load extraction data (HTTP ${resp.status})`;
+        try {
+          const parsed = JSON.parse(body);
+          if (parsed.error) message += `: ${parsed.error}`;
+        } catch (e) {
+          if (body) message += `: ${body.slice(0, 300)}`;
+        }
+        throw new Error(message);
+      }
+      return resp.json();
+    })
+    .then(payload => {
+      target.innerHTML = renderLazyPayload(idx, payload);
+      lazyLoadedFiles.add(fileId);
+    })
+    .catch(err => {
+      console.error("Lazy extraction load failed", { jobId: JOB_ID, fileId, index: idx, error: err });
+      target.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(err.message)}</div>`;
+    });
+  }
+
+  document.addEventListener("shown.bs.collapse", function(e) {
+    if (e.target && e.target.id && e.target.id.startsWith("collapse")) {
+      loadLazyFile(e.target);
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", function() {
+    document.querySelectorAll(".accordion-collapse.show").forEach(loadLazyFile);
+  });
+
+  function toggleCombinedView(idx) {
+    const tabView = document.getElementById("tabView" + idx);
+    const combinedView = document.getElementById("combinedView" + idx);
+    const combinedContent = document.getElementById("combinedContent" + idx);
+    if (!tabView || !combinedView || !combinedContent) return;
+
+    if (combinedView.style.display === "none" || combinedView.style.display === "") {
+      combinedContent.innerHTML = "";
+      const sections = [
+        { id: "headerSection", title: "Header Info" },
+        { id: "otherInfoSection", title: "Other Info" },
+        { id: "groupedSection", title: "Grouped Sections" },
+        { id: "excelSection", title: "Excel Tables" },
+        { id: "cleanedSection", title: "Cleaned Tables" },
+        { id: "fulltextSection", title: "Full Text" }
+      ];
+      sections.forEach(section => {
+        const el = document.getElementById(section.id + idx);
+        if (!el) return;
+
+        let hasRealContent = false;
+        const cells = el.querySelectorAll("td");
+        cells.forEach(cell => {
+          const text = cell.innerText.trim().toLowerCase();
+          if (text !== "" && !text.includes("no header") && !text.includes("no other") && !text.includes("no data") && !text.includes("not found")) {
+            hasRealContent = true;
+          }
+        });
+        if (el.querySelectorAll("ul li").length > 0) hasRealContent = true;
+        if (el.querySelectorAll("pre").length > 0) hasRealContent = true;
+
+        if (hasRealContent) {
+          const block = document.createElement("div");
+          block.className = "mb-4";
+          block.innerHTML = `<h5>${section.title}</h5>` + el.innerHTML + "<hr/>";
+          combinedContent.appendChild(block);
+        }
+      });
+      tabView.style.display = "none";
+      combinedView.style.display = "block";
+    } else {
+      combinedView.style.display = "none";
+      tabView.style.display = "block";
+    }
+  }
+
+  document.addEventListener("click", function(e) {
+    if (e.target.classList.contains("combined-btn")) {
+      toggleCombinedView(e.target.dataset.index);
+    }
+    if (e.target.classList.contains("download-combined-btn")) {
+      downloadCombinedView(e.target.dataset.index);
+    }
+    if (e.target.classList.contains("pdf-combined-btn")) {
+      togglePdfCombinedView(e.target.dataset.index);
+    }
+    if (e.target.classList.contains("pdf-download-combined-btn")) {
+      downloadPdfCombinedView(e.target.dataset.index);
+    }
+  });
+
+  function downloadCombinedView(idx) {
+    const wb = XLSX.utils.book_new();
+    const sections = [
+      { id: "headerSection", name: "Header Info" },
+      { id: "otherInfoSection", name: "Other Info" },
+      { id: "groupedSection", name: "Grouped Sections" },
+      { id: "excelSection", name: "Excel Tables" },
+      { id: "cleanedSection", name: "Cleaned Tables" },
+      { id: "fulltextSection", name: "Full Text" }
+    ];
+    sections.forEach(section => {
+      const el = document.getElementById(section.id + idx);
+      if (!el) return;
+      const rows = [];
+      el.querySelectorAll("table tr").forEach(tr => {
+        const cells = [];
+        tr.querySelectorAll("th, td").forEach(td => cells.push(td.innerText.trim()));
+        rows.push(cells);
+      });
+      if (rows.length > 0) {
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        XLSX.utils.book_append_sheet(wb, ws, section.name);
+      }
+    });
+    if (wb.SheetNames.length === 0) { alert("No data found to download"); return; }
+    const btn = document.getElementById('fileAccordionBtn' + idx);
+    const name = btn ? btn.dataset.filename.replace(/\.[^/.]+$/, '') + '.xlsx' : "combined_view_" + idx + ".xlsx";
+    XLSX.writeFile(wb, name);
+  }
+
+  function togglePdfCombinedView(idx) {
+    const tabView = document.getElementById("pdfTabView" + idx);
+    const combinedView = document.getElementById("pdfCombinedView" + idx);
+    const combinedContent = document.getElementById("pdfCombinedContent" + idx);
+    if (!tabView || !combinedView || !combinedContent) return;
+
+    if (combinedView.style.display === "none" || combinedView.style.display === "") {
+      combinedContent.innerHTML = "";
+      const sections = [
+        { id: "pdfKvSection", title: "Key Values" },
+        { id: "pdfTableSection", title: "Tables" },
+        { id: "pdfFullTextSection", title: "Full Text" }
+      ];
+      sections.forEach(section => {
+        const el = document.getElementById(section.id + idx);
+        if (el) {
+          const block = document.createElement("div");
+          block.className = "mb-4";
+          block.innerHTML = `<h5>${section.title}</h5>` + el.innerHTML + "<hr/>";
+          combinedContent.appendChild(block);
+        }
+      });
+      tabView.style.display = "none";
+      combinedView.style.display = "block";
+    } else {
+      combinedView.style.display = "none";
+      tabView.style.display = "block";
+    }
+  }
+
+  function downloadPdfCombinedView(idx) {
+    const wb = XLSX.utils.book_new();
+    const sections = [
+      { id: "pdfKvSection", name: "Key Values" },
+      { id: "pdfTableSection", name: "Tables" },
+      { id: "pdfFullTextSection", name: "Full Text" }
+    ];
+    sections.forEach(section => {
+      const el = document.getElementById(section.id + idx);
+      if (!el) return;
+      const rows = [];
+      el.querySelectorAll("table tr").forEach(tr => {
+        const cells = [];
+        tr.querySelectorAll("th, td").forEach(td => cells.push(td.innerText.trim()));
+        rows.push(cells);
+      });
+      if (rows.length > 0) {
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        XLSX.utils.book_append_sheet(wb, ws, section.name);
+      }
+    });
+    if (wb.SheetNames.length === 0) { alert("No data found to download"); return; }
+    const btn = document.getElementById('fileAccordionBtn' + idx);
+    const name = btn ? btn.dataset.filename.replace(/\.[^/.]+$/, '') + '.xlsx' : "pdf_combined_view_" + idx + ".xlsx";
+    XLSX.writeFile(wb, name);
+  }
+
+  // ── Label View ──────────────────────────────────────────────────────────────
+  document.addEventListener("DOMContentLoaded", function() {
+
+    document.querySelectorAll('[id^="pdflabelinfo"]').forEach(function(pane) {
+      var idx = pane.id.replace("pdflabelinfo", "");
+
+      var seasonDataEl = document.getElementById("seasonData" + idx);
+      var seasonBanner = document.getElementById("seasonBanner" + idx);
+      var seasonValueEl = document.getElementById("seasonValue" + idx);
+
+      if (seasonDataEl) {
+        try {
+          var raw = seasonDataEl.dataset.kv.replace(/,\s*\]/, "]");
+          var kvPairs = JSON.parse(raw);
+          var seasonValues = [];
+          kvPairs.forEach(function(item) {
+            if (item.key && item.key.toLowerCase().includes("season")) {
+              var val = (item.value || "").trim();
+              if (val && !seasonValues.includes(val)) seasonValues.push(val);
+            }
+          });
+          if (seasonValues.length > 0) {
+            seasonValueEl.textContent = seasonValues.join("  /  ");
+            seasonBanner.style.display = "block";
+          }
+        } catch(e) {
+          console.warn("Season parse error:", e);
+        }
+      }
+
+      var cardsContainer = document.getElementById("labelCards" + idx);
+      var tableDataEl = document.getElementById("labelTableData" + idx);
+      if (!tableDataEl || !cardsContainer) return;
+
+      try {
+        var tables = JSON.parse(tableDataEl.textContent);
+
+        Object.keys(tables).forEach(function(page) {
+          var pageTables = tables[page];
+
+          var pageHeading = document.createElement("h5");
+          pageHeading.className = "text-primary mb-3";
+          pageHeading.textContent = "📄 " + page;
+          cardsContainer.appendChild(pageHeading);
+
+          pageTables.forEach(function(table) {
+            table.forEach(function(row) {
+              var codeKey = Object.keys(row).find(function(k) {
+                var v = String(row[k] || "").replace(/\s+/g, "").trim();
+                if (!v.startsWith("IM#")) return false;
+                var parts = v.split("/");
+                if (parts.length < 3) return false;
+                return /^\d+$/.test(parts[1]) && /^\d+$/.test(parts[2]);
+              });
+
+              if (!codeKey) return;
+
+              var rawCode = String(row[codeKey] || "").replace(/\s+/g, "").replace(/\s*\/\s*/g, "/").trim();
+              if (!rawCode.startsWith("IM#")) return;
+
+              var parts = rawCode.split("/");
+              if (parts.length !== 3) return;
+              if (!/^\d+$/.test(parts[1]) || !/^\d+$/.test(parts[2])) return;
+
+              parts = parts.map(function(p){ return p.trim(); });
+              var customerItem = parts[0] || "—";
+              var fitModifier  = parts[1] || "—";
+              var sizeMatrix   = parts[2] || "—";
+
+              var chips = "";
+              Object.keys(row).forEach(function(k) {
+                if (k === codeKey) return;
+                var keyLower = k.toLowerCase();
+                var v = String(row[k] || "").trim();
+                if (!v) return;
+                if (keyLower.includes("printed") || keyLower.includes("date") || keyLower.includes("page") || keyLower.includes("col_0")) return;
+                chips += '<span style="background:#f1f5f9;border:1px solid var(--border-color);border-radius:6px;padding:4px 10px;font-size:12px;">' + k + ': <strong>' + v + '</strong></span>';
+              });
+
+              var card = document.createElement("div");
+              card.className = "mb-3 p-3";
+              card.style.cssText = "background:#fff;border:1px solid var(--border-color);border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,0.06);";
+              card.innerHTML =
+                '<div class="d-flex flex-wrap gap-2 mb-3">' + chips + '</div>' +
+                '<div class="row g-3">' +
+                  '<div class="col-md-4"><div style="background:linear-gradient(135deg,#2563eb,#1d4ed8);color:white;border-radius:10px;padding:14px 16px;">' +
+                    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;opacity:0.8;">Customer Item #</div>' +
+                    '<div style="font-size:1.05rem;font-weight:800;margin-top:6px;">' + customerItem + '</div></div></div>' +
+                  '<div class="col-md-4"><div style="background:linear-gradient(135deg,#0891b2,#0e7490);color:white;border-radius:10px;padding:14px 16px;">' +
+                    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;opacity:0.8;">Fit Modifier</div>' +
+                    '<div style="font-size:1.05rem;font-weight:800;margin-top:6px;">' + fitModifier + '</div></div></div>' +
+                  '<div class="col-md-4"><div style="background:linear-gradient(135deg,#7c3aed,#6d28d9);color:white;border-radius:10px;padding:14px 16px;">' +
+                    '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;opacity:0.8;">Size Matrix</div>' +
+                    '<div style="font-size:1.05rem;font-weight:800;margin-top:6px;">' + sizeMatrix + '</div></div></div>' +
+                '</div>';
+
+              cardsContainer.appendChild(card);
+            });
+          });
+        });
+
+        if (cardsContainer.children.length === 0) {
+          cardsContainer.innerHTML = '<p class="text-muted">No code values with "/" found in tables.</p>';
+        }
+
+      } catch(e) {
+        console.warn("Label cards parse error:", e);
+        cardsContainer.innerHTML = '<p class="text-muted text-danger">Error parsing table data.</p>';
+      }
+    });
+  });
+</script>
+{% endblock %}

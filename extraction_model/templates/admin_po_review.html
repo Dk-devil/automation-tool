@@ -1,0 +1,578 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Extraction Agent | Admin PO Review{% endblock %}
+
+{% block extra_head %}
+<style>
+  /* ===== PO Specific Styles ===== */
+  .page-body {
+    padding: 1.5rem 2rem;
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+
+  .table-container {
+    overflow: auto;
+    background: #fff;
+    border-radius: 0 0 20px 20px;
+  }
+
+  .table { min-width: 1150px; }
+
+  /* ── Table Headers & Rows ── */
+  .table thead th {
+    position: sticky;
+    top: 0;
+    background: #f8fafc;
+    z-index: 10;
+    padding: 0.85rem 1rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 2px solid #e2e8f0;
+  }
+
+  .table tbody td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid #eef0f5;
+    vertical-align: middle;
+    transition: background 0.12s;
+  }
+
+  .table tbody tr.loading-row:hover td {
+    background: #fff;
+  }
+  .table tbody tr.loading-row:hover td:first-child {
+    box-shadow: none;
+  }
+
+  /* Loading buffer */
+  .skeleton-cell {
+    display: block;
+    height: 14px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #eef2f7 25%, #f8fafc 37%, #eef2f7 63%);
+    background-size: 400% 100%;
+    animation: shimmer 1.25s ease-in-out infinite;
+  }
+  .skeleton-cell.short { width: 42px; }
+  .skeleton-cell.medium { width: 92px; }
+  .skeleton-cell.long { width: 170px; }
+  .skeleton-cell.pill {
+    width: 82px;
+    height: 24px;
+  }
+  .loading-row td { height: 54px; }
+  @keyframes shimmer {
+    0% { background-position: 100% 0; }
+    100% { background-position: 0 0; }
+  }
+
+  .table tbody tr:hover td { 
+    background: #f0f7ff; 
+  }
+  .table tbody tr:hover td:first-child { 
+    box-shadow: inset 3px 0 0 #0038a8; 
+  }
+  .table tbody tr:last-child td { 
+    border-bottom: none; 
+  }
+
+  /* ── Typography Truncation Blocks ── */
+  .text-primary-label {
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: #1e293b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 280px;
+  }
+
+  .text-secondary-label {
+    font-size: 0.72rem;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 280px;
+    margin-top: 1px;
+  }
+
+  /* ── Chips & Badges ── */
+  .po-chip {
+    display: inline-block;
+    background: #eff6ff;
+    color: #0038a8;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    padding: 0.22rem 0.6rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  .count-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #f0fdf4;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+    font-weight: 700;
+    font-size: 0.75rem;
+  }
+
+  /* ── Action View Pill ── */
+  .view-pill {
+    color: #0038a8;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.35rem 0.85rem;
+    border-radius: 8px;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    text-decoration: none;
+    display: inline-block;
+    transition: all 0.15s ease;
+  }
+  .view-pill:hover {
+    background: #0038a8 !important;
+    color: #ffffff !important;
+    border-color: #0038a8 !important;
+    box-shadow: 0 4px 12px rgba(0, 56, 168, 0.15);
+  }
+
+  /* ── Pagination Buttons ── */
+  .pagination .page-link {
+    border-radius: 8px !important;
+    margin: 0 2px;
+    border: 1px solid #e2e8f0;
+    color: #0038a8;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.35rem 0.65rem;
+    line-height: 1.4;
+    cursor: pointer;
+  }
+  .pagination .page-item.active .page-link {
+    background: #0038a8;
+    border-color: #0038a8;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(0, 56, 168, 0.25);
+  }
+  .pagination.is-loading {
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  .empty-state {
+    padding: 4rem 1rem;
+    text-align: center;
+    color: #94a3b8;
+  }
+
+  /* Blur backdrop */
+  .filter-backdrop {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(11, 17, 32, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 9998;
+    display: none;
+  }
+
+  /* Panel entrance animation */
+  @keyframes panelPop {
+    from { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
+    to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+  #poSortPanel { animation: panelPop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); }
+</style>
+{% endblock %}
+
+{% block nav_links %}
+  <a href="{% url 'admin_dashboard' %}" class="btn btn-sm text-white fw-bold px-3 d-flex align-items-center gap-2" 
+     style="background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 8px;">
+    <i class="bi bi-arrow-left flex-shrink-0" style="font-size: 1.1rem;"></i> Admin
+  </a>
+{% endblock %}
+
+{% block content %}
+<!-- Blur Backdrop -->
+<div id="poFilterBackdrop" class="filter-backdrop" onclick="closePoSortPanel()"></div>
+
+<div class="page-body">
+  <div class="mb-4">
+    <h1 style="font-family:'Plus Jakarta Sans',sans-serif; font-weight:800; font-size:1.4rem; margin-bottom:4px; color:#0f172a;">
+      PO Review
+    </h1>
+    <p class="text-muted small mb-0">Grouped by user, uploaded file, and extracted PO number. Repeated same-file PO values are counted.</p>
+  </div>
+
+  <div class="glass-card d-flex flex-column" style="border-radius:20px; overflow:hidden; border: 1px solid rgba(226, 232, 240, 0.8); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);">
+    
+    <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3 bg-white" style="border-radius:20px 20px 0 0;">
+      <div class="position-relative" style="max-width:420px; flex-grow:1;">
+        <i class="bi bi-search position-absolute text-muted" style="left:14px; top:50%; transform:translateY(-50%); font-size:0.9rem;"></i>
+        <input id="poSearch" class="form-control form-control-sm ps-5"
+               placeholder="Search PO, user, file, or job..." style="border-radius:20px; padding:0.45rem 1rem; font-size:0.85rem; border:1px solid #e2e8f0; background:#f8fafc;">
+      </div>
+      <div class="d-flex align-items-center gap-3">
+        <div class="position-relative">
+          <button class="btn btn-sm btn-outline-primary d-flex align-items-center gap-2 px-3 fw-bold"
+                  id="poSortToggleBtn"
+                  onclick="togglePoSortPanel(event)"
+                  style="border-radius: 10px; height: 36px;">
+            <i class="bi bi-funnel"></i> Sort & Filter
+          </button>
+        </div>
+
+        <!-- Floating PO Sort Panel (centered) -->
+<div id="poSortPanel" class="card p-3"
+     style="
+        width: 320px;
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 9999;
+        display: none;
+        border-radius: 20px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 24px 64px rgba(15, 23, 42, 0.24);
+        background: #ffffff;
+        max-height: 90vh;
+        overflow-y: auto;
+     ">
+
+  <div class="pb-2 border-bottom mb-3 d-flex align-items-center justify-content-between">
+    <span class="fw-bold text-dark d-flex align-items-center gap-2" style="font-size: 0.85rem;">
+      <i class="bi bi-sliders text-primary"></i> Sort & Filter
+    </span>
+    <button type="button" class="btn-close" style="font-size: 0.6rem; cursor: pointer;" onclick="closePoSortPanel()"></button>
+  </div>
+
+  <div class="mb-3">
+    <label class="form-label fw-bold text-muted mb-1" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px;">Sort By</label>
+    <select id="poSortBySelect" class="form-select form-select-sm fw-medium" style="border-radius: 8px; cursor: pointer;">
+      <option value="created_at">Created Date</option>
+      <option value="page_count">Pages Count</option>
+      <option value="occurrence_count">File Count</option>
+    </select>
+  </div>
+
+  <div class="mb-3">
+    <label class="form-label fw-bold text-muted mb-1" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px;">Sort Direction</label>
+    <select id="poSortOrderSelect" class="form-select form-select-sm fw-medium" style="border-radius: 8px; cursor: pointer;">
+      <option value="desc">High to Low</option>
+      <option value="asc">Low to High</option>
+    </select>
+  </div>
+
+  <div class="pb-2 border-bottom mb-3">
+    <span class="fw-bold text-dark d-flex align-items-center gap-2" style="font-size: 0.8rem;">
+      <i class="bi bi-calendar3 text-primary"></i> Date Filter
+    </span>
+  </div>
+
+  <div class="row g-2 mb-2">
+    <div class="col-6">
+      <label class="form-label fw-bold text-muted mb-1" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px;">From</label>
+      <input type="date" id="poDateFrom" class="form-control form-control-sm text-muted" style="border-radius: 8px; font-size: 0.78rem; cursor: pointer;">
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-bold text-muted mb-1" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px;">To</label>
+      <input type="date" id="poDateTo" class="form-control form-control-sm text-muted" style="border-radius: 8px; font-size: 0.78rem; cursor: pointer;">
+    </div>
+  </div>
+  
+  <div class="d-flex gap-2 mt-3">
+    <button class="btn btn-sm w-50 fw-bold py-2"
+            style="border-radius: 8px; background: #f1f5f9; border: 1px solid #e2e8f0; color: #64748b; font-size: 0.78rem;"
+            onclick="clearAllPoFilters()">
+      <i class="bi bi-arrow-counterclockwise me-1"></i> Clear All
+    </button>
+    <button class="btn btn-sm w-50 fw-bold py-2 d-flex align-items-center justify-content-center gap-1"
+            style="border-radius: 8px; background: #0038a8; border: none; color: #fff; font-size: 0.78rem;"
+            onclick="applyPoSorting()">
+      <i class="bi bi-check2"></i> Apply
+    </button>
+  </div>
+</div>
+        <span id="totalRunsText" class="fw-bold text-dark border bg-white py-1.5 px-3" style="border-radius:8px; font-size:0.78rem; border-color:#e2e8f0 !important;">TOTAL: 0</span>
+        <div class="d-flex align-items-center gap-2">
+          <small class="text-muted fw-bold" style="font-size:0.72rem; letter-spacing:0.5px;">SHOW</small>
+          <select id="pageSizeSelect" class="form-select form-select-sm" style="width:74px; border-radius:8px; font-size:0.78rem; font-weight:600; color:#334155; cursor:pointer;">
+            <option value="10">10</option>
+            <option value="15" selected>15</option>
+            <option value="25">25</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-container">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th class="ps-4" style="width: 60px;">#</th>
+            <th style="width: 180px;">PO Number</th>
+            <th style="width: 150px;">User</th>
+            <th>Job Workspace</th>
+            <th>Source Document</th>
+            <th style="width: 100px;">Pages</th>
+            <th class="text-center" style="width: 140px;">Same File Count</th>
+            <th style="width: 160px;">Created Date</th>
+            <th class="text-end pe-4" style="width: 130px;">Action</th>
+          </tr>
+        </thead>
+        <tbody id="poRunsTable"></tbody>
+      </table>
+    </div>
+
+    <div class="p-3 border-top d-flex justify-content-end bg-light" style="border-radius:0 0 20px 20px; background-color:#f8fafc !important;">
+      <ul class="pagination pagination-sm mb-0" id="pagination"></ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 1;
+let pageSize = 15;
+let searchQuery = "";
+const params = new URLSearchParams(window.location.search);
+const userId = params.get("user_id") || "";
+
+const poRunsTable = document.getElementById("poRunsTable");
+const pagination = document.getElementById("pagination");
+let poSortBy = "created_at";
+let poSortOrder = "desc";
+let poDateFrom = "";
+let poDateTo = "";
+function loadPoRuns(page = 1) {
+  currentPage = page;
+  setPoRunsLoading(true);
+  const url =
+    `/api/admin/po-runs/?page=${page}` +
+    `&page_size=${pageSize}` +
+    `&q=${encodeURIComponent(searchQuery)}` +
+    `&user_id=${encodeURIComponent(userId)}` +
+    `&sort_by=${poSortBy}` +
+    `&sort_order=${poSortOrder}` +
+    (poDateFrom ? `&date_from=${encodeURIComponent(poDateFrom)}` : "") +
+    (poDateTo   ? `&date_to=${encodeURIComponent(poDateTo)}`     : "");
+  fetch(url, {
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+    cache: "no-store"
+  })
+  .then(r => r.json())
+  .then(data => {
+    document.getElementById("totalRunsText").textContent = `TOTAL: ${data.total_runs || 0}`;
+    renderPoRuns(data.rows);
+    renderPagination(data.page, data.total_pages);
+  })
+  .catch(err => {
+    console.error("Failed to load PO runs:", err);
+    poRunsTable.innerHTML = `
+      <tr>
+        <td colspan="9">
+          <div class="empty-state">
+            <i class="bi bi-exclamation-circle d-block mb-2 fs-2" style="color:#cbd5e1;"></i>
+            <p class="mb-0 fw-semibold">Unable to load PO runs</p>
+          </div>
+        </td>
+      </tr>`;
+  })
+  .finally(() => setPoRunsLoading(false));
+}
+
+function setPoRunsLoading(isLoading) {
+  pagination.classList.toggle("is-loading", isLoading);
+  document.getElementById("pageSizeSelect").disabled = isLoading;
+  document.getElementById("poSearch").disabled = isLoading;
+  if (!isLoading) return;
+
+  const rows = Math.max(1, pageSize);
+  poRunsTable.innerHTML = Array.from({ length: rows }, () => `
+    <tr class="loading-row" aria-hidden="true">
+      <td class="ps-4"><span class="skeleton-cell short"></span></td>
+      <td><span class="skeleton-cell pill"></span></td>
+      <td><span class="skeleton-cell medium"></span></td>
+      <td>
+        <span class="skeleton-cell long mb-2"></span>
+        <span class="skeleton-cell medium"></span>
+      </td>
+      <td>
+        <span class="skeleton-cell long mb-2"></span>
+        <span class="skeleton-cell medium"></span>
+      </td>
+      <td><span class="skeleton-cell medium"></span></td>
+      <td class="text-center"><span class="skeleton-cell short mx-auto"></span></td>
+      <td><span class="skeleton-cell medium"></span></td>
+      <td class="text-end pe-4"><span class="skeleton-cell medium ms-auto"></span></td>
+    </tr>
+  `).join("");
+}
+
+function renderPoRuns(rows) {
+  poRunsTable.innerHTML = "";
+  if (!rows || rows.length === 0) {
+    poRunsTable.innerHTML = `
+      <tr>
+        <td colspan="9">
+          <div class="empty-state">
+            <i class="bi bi-search d-block mb-2 fs-2" style="color:#cbd5e1;"></i>
+            <p class="mb-0 fw-semibold">No PO runs found</p>
+          </div>
+        </td>
+      </tr>`;
+    return;
+  }
+
+  rows.forEach(row => {
+    const fullPagesString = row.page_numbers.join(", ");
+
+    poRunsTable.innerHTML += `
+      <tr>
+        <td class="ps-4 text-muted small fw-bold">${row.display_id}</td>
+        
+        <td style="width: 170px; min-width: 170px; max-width: 170px; padding-left: 0.5rem;">
+          <span class="po-chip" 
+                title="${escHtml(row.po_number)}" 
+                style="max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: middle;">
+            ${escHtml(row.po_number)}
+          </span>
+        </td>
+        
+        <td>
+          <div class="fw-semibold text-dark" style="font-size:0.83rem;">${escHtml(row.username)}</div>
+        </td>
+        <td>
+          <div class="text-primary-label" title="${escHtml(row.job_title)}">${escHtml(row.job_title)}</div>
+          <div class="text-secondary-label">Job #${row.job_id}</div>
+        </td>
+        <td>
+          <div class="text-primary-label" title="${escHtml(row.file_name)}">${escHtml(row.file_name)}</div>
+          <div class="text-secondary-label text-uppercase" style="font-size:0.68rem; font-weight:700; letter-spacing:0.5px;">${escHtml(row.file_type)}</div>
+        </td>
+        
+        <td style="width: 120px; min-width: 120px; max-width: 120px;">
+          <div class="mono text-muted" 
+               title="${escHtml(fullPagesString)}" 
+               style="font-size: 0.75rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;">
+            ${escHtml(fullPagesString)}
+          </div>
+        </td>
+        
+        <td class="text-center"><span class="count-chip">${row.occurrence_count}</span></td>
+        <td>
+          <span class="text-muted" style="font-size:0.78rem; font-weight:500;">${row.created_at}</span>
+        </td>
+        <td class="text-end pe-4">
+          <a href="${row.job_url}" class="view-pill d-inline-flex align-items-center gap-1.5 fw-bold" 
+             style="color: #0038a8; background: #f0f4ff; border: 1px solid #bfdbfe; border-radius: 20px; padding: 0.35rem 0.85rem; font-size: 0.75rem; text-decoration: none; transition: all 0.2s ease;">
+            Open Job <i class="bi bi-arrow-right-short" style="font-size: 1rem; line-height: 1;"></i>
+          </a>
+        </td>
+      </tr>`;
+  });
+}
+function renderPagination(current, total) {
+  pagination.innerHTML = "";
+  if (total <= 1) return;
+
+  if (current > 1) {
+    pagination.innerHTML += `<li class="page-item"><a class="page-link" onclick="loadPoRuns(${current - 1})"><i class="bi bi-chevron-left"></i></a></li>`;
+  }
+  for (let i = Math.max(1, current - 1); i <= Math.min(total, current + 1); i++) {
+    pagination.innerHTML += `<li class="page-item ${i === current ? "active" : ""}"><a class="page-link" onclick="loadPoRuns(${i})">${i}</a></li>`;
+  }
+  if (current < total) {
+    pagination.innerHTML += `<li class="page-item"><a class="page-link" onclick="loadPoRuns(${current + 1})"><i class="bi bi-chevron-right"></i></a></li>`;
+  }
+}
+
+let searchDebounce = null;
+document.getElementById("poSearch").addEventListener("input", e => {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => {
+    searchQuery = e.target.value;
+    loadPoRuns(1);
+  }, 350);
+});
+
+document.getElementById("pageSizeSelect").addEventListener("change", e => {
+  pageSize = parseInt(e.target.value);
+  loadPoRuns(1);
+});
+
+function escHtml(str) {
+  if (!str) return "";
+  return String(str).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function togglePoSortPanel(event) {
+  event.stopPropagation();
+  const panel    = document.getElementById("poSortPanel");
+  const backdrop = document.getElementById("poFilterBackdrop");
+  if (panel.style.display === "block") {
+    closePoSortPanel();
+  } else {
+    panel.style.display = "block";
+    if (backdrop) backdrop.style.display = "block";
+  }
+}
+
+function closePoSortPanel() {
+  const panel    = document.getElementById("poSortPanel");
+  const backdrop = document.getElementById("poFilterBackdrop");
+  if (panel)    panel.style.display    = "none";
+  if (backdrop) backdrop.style.display = "none";
+}
+function applyPoSorting() {
+  poSortBy    = document.getElementById("poSortBySelect").value;
+  poSortOrder = document.getElementById("poSortOrderSelect").value;
+  poDateFrom  = document.getElementById("poDateFrom").value;
+  poDateTo    = document.getElementById("poDateTo").value;
+  closePoSortPanel();
+  loadPoRuns(1);
+}
+
+function clearPoDateFilter(e) {
+  e.preventDefault();
+  document.getElementById("poDateFrom").value = "";
+  document.getElementById("poDateTo").value   = "";
+}
+
+function clearAllPoFilters() {
+  document.getElementById("poSortBySelect").value    = "created_at";
+  document.getElementById("poSortOrderSelect").value = "desc";
+  document.getElementById("poDateFrom").value        = "";
+  document.getElementById("poDateTo").value          = "";
+  poSortBy    = "created_at";
+  poSortOrder = "desc";
+  poDateFrom  = "";
+  poDateTo    = "";
+  closePoSortPanel();
+  loadPoRuns(1);
+}
+document.addEventListener("click", function (e) {
+  const panel  = document.getElementById("poSortPanel");
+  const button = document.getElementById("poSortToggleBtn");
+  if (panel && panel.style.display !== "none" && !panel.contains(e.target) && button && !button.contains(e.target)) {
+    closePoSortPanel();
+  }
+});
+window.addEventListener("load", () => loadPoRuns());
+</script>
+{% endblock %}

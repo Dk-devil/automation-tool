@@ -1,0 +1,106 @@
+version: "3.9"
+
+services:
+  web:
+    build: .
+    container_name: extraction_agent
+    restart: always
+    ports:
+      - "8050:8050"
+
+    env_file:
+      - .env
+
+    environment:
+      PYTHONUNBUFFERED: "1"
+      DJANGO_SETTINGS_MODULE: "invoice.settings"
+
+      # Thread limits
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+
+      # OpenBLAS / MKL safe CPU mode
+      OPENBLAS_CORETYPE: "GENERIC"
+      MKL_THREADING_LAYER: "GNU"
+
+      # Paddle crash fixes
+      FLAGS_ir_optim: "0"
+      FLAGS_use_mkldnn: "0"
+      FLAGS_call_stack_level: "2"
+      PADDLE_FLAGS_use_mkldnn: "0"
+      FLAGS_enable_pir_api: "0"
+
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+    volumes:
+      - media_data:/app/media
+
+    command: >
+      sh -c "
+      python manage.py migrate &&
+      gunicorn invoice.wsgi:application
+      --bind 0.0.0.0:8050
+      --workers 4
+      --threads 1
+      --timeout 3000
+      --max-requests 100
+      --max-requests-jitter 20
+      --log-level info
+      --access-logfile -
+      --error-logfile -
+      "
+
+  db:
+    image: mysql:8.0
+    container_name: extraction_agent_db
+    restart: always
+
+    env_file:
+      - .env
+
+    ports:
+      - "3308:3306"
+
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+    volumes:
+      - db_data:/var/lib/mysql
+
+  redis:
+    image: redis:7
+    container_name: apex_redis
+    restart: always
+
+    ports:
+      - "6379:6379"
+
+  celery:
+    build: .
+    container_name: apex_celery
+    restart: always
+
+    command: celery -A invoice worker --loglevel=info
+
+    volumes:
+      - .:/app
+
+    env_file:
+      - .env
+
+    depends_on:
+      - redis
+      - db
+
+volumes:
+  db_data:
+  media_data:

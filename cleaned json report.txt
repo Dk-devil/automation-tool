@@ -1,0 +1,819 @@
+Cleaned JSON Report
+===================
+
+File reviewed:
+extraction_model/invoice_extraction.py
+
+Subject:
+How cleaned_tables_json changes after it is first assigned from tables_json.
+
+
+1. Where cleaned_tables_json starts
+-----------------------------------
+
+Inside extract_invoice(), the cleaned table flow starts earlier as:
+
+    excel_tables_pagewise -> cleaned_page_tables -> tables_json
+
+After Camelot/pdfplumber extraction, table splitting, table cleanup, and
+table_to_json conversion, the code assigns:
+
+    cleaned_tables_json = tables_json
+
+At this point, cleaned_tables_json is usually shaped like this:
+
+    {
+        "page_1": [
+            [
+                {"COL_0": "Header A", "COL_1": "Header B"},
+                {"COL_0": "Value A",  "COL_1": "Value B"}
+            ],
+            [
+                {"Field": "Some field", "Value": "Some value"}
+            ]
+        ],
+        "page_2": [
+            ...
+        ]
+    }
+
+Each page key contains a list of tables. Each table is usually a list of row
+dictionaries.
+
+After this assignment, the following functions modify or replace parts of
+cleaned_tables_json:
+
+    1. _augment_pdf_tables_from_full_text(cleaned_tables_json, full_text)
+    2. _dedupe_repeated_line_level_tables(cleaned_tables_json)
+    3. _prefer_semantic_order_tables(cleaned_tables_json, _extract_boardriders_order_tables(pdf_path))
+    4. _prefer_dbdr_order_tables(cleaned_tables_json, _extract_dbdr_order_tables(pdf_path))
+       This runs only for DBDR cut-style PDFs.
+    5. AD report replacement/filtering block
+       This runs only for AD Variable Data Capture Report PDFs.
+    6. _drop_empty_compulsory_col_tables(cleaned_tables_json)
+    7. _merge_nike_size_continuation_tables(cleaned_tables_json)
+    8. _normalize_internal_meta_tables(cleaned_tables_json)
+
+
+2. _augment_pdf_tables_from_full_text()
+---------------------------------------
+
+Call:
+
+    cleaned_tables_json = _augment_pdf_tables_from_full_text(cleaned_tables_json, full_text)
+
+Purpose:
+
+This function uses full_text extracted from the PDF to repair or add table rows
+that Camelot/pdfplumber missed. It is mainly for continuation order-line rows
+where the visual table extraction is incomplete, but the text line still exists
+in the page text.
+
+Input:
+
+    pdf_tables:
+        The current cleaned_tables_json dictionary.
+
+    full_text:
+        Page-wise extracted text lines.
+
+Important helper functions used:
+
+    _sorted_page_text_lines(full_text, page)
+        Gets page text lines in order.
+
+    _extract_continuation_rows_from_lines(lines)
+        Finds rows in text that match the order-line continuation regex.
+        It creates semantic rows like:
+
+            {
+                "Line #": "1",
+                "Part Number": "CB12345",
+                "CE & UKCA_Mark": "...",
+                "Style/material#": "...",
+                "Season and Date": "...",
+                "Color code": "...",
+                "UPC-A/EAN-13": "...",
+                "Size": "...",
+                "Quantity": "100"
+            }
+
+    _find_nearest_col_template(out, page)
+        Looks for a nearby COL_* table that already has useful headers, so the
+        continuation rows can be projected into the same column layout.
+
+    _project_continuation_rows_to_layout(continuation_rows, template)
+        Converts semantic rows into the same COL_* layout as an existing table.
+
+    _normalize_col_layout_table(t)
+        Fixes COL_* layout rows, especially split Style/material# and size text.
+
+    _stitch_page_break_overflow(out, full_text)
+        Repairs values split across page breaks, for example size suffix or
+        category text that appears at the top of the next page.
+
+What it does step by step:
+
+    1. It makes a shallow copy of pdf_tables:
+
+            out = {k: list(v) if isinstance(v, list) else v ...}
+
+    2. It loops through every page found in either existing tables or full_text.
+
+    3. For each page, it extracts continuation rows from full_text.
+
+    4. If fewer than 2 continuation rows are found, it skips that page.
+
+    5. It gets existing tables for the page. If none exist, it starts with an
+       empty list.
+
+    6. It looks for the nearest COL_* table template.
+
+    7. It normalizes existing tables:
+
+        Case A:
+            If a table is total-only, it is removed.
+
+        Case B:
+            If a table has line items but is not already a COL_* layout table,
+            it tries to convert it to continuation rows, then projects it into
+            the nearest COL_* template.
+
+        Case C:
+            Otherwise, the table is kept as-is.
+
+    8. If the page already has line-item tables after normalization, it keeps
+       those and does not prepend a new continuation table.
+
+    9. If the page has continuation rows in full_text but no line-item table,
+       it creates a continuation table and prepends it:
+
+            out[page] = [continuation_layout] + normalized_tables
+
+    10. After page processing, it normalizes every COL_* layout table.
+
+    11. Finally, it calls _stitch_page_break_overflow().
+
+Example:
+
+Before:
+
+    cleaned_tables_json = {
+        "page_2": [
+            [
+                {"Field": "Shipping", "Value": "Air"}
+            ]
+        ]
+    }
+
+full_text page_2 contains two continuation order rows:
+
+    1 CB100 IM123 FA26 RED 123456789012 S 50
+    2 CB101 IM124 FA26 BLUE 123456789013 M 75
+
+After:
+
+    cleaned_tables_json = {
+        "page_2": [
+            [
+                {"COL_0": "Line #", "COL_1": "Part Number", "COL_2": "Size", "COL_3": "Quantity"},
+                {"COL_0": "1", "COL_1": "CB100", "COL_2": "S", "COL_3": "50"},
+                {"COL_0": "2", "COL_1": "CB101", "COL_2": "M", "COL_3": "75"}
+            ],
+            [
+                {"Field": "Shipping", "Value": "Air"}
+            ]
+        ]
+    }
+
+Main effect:
+
+It can add a new table to a page, remove total-only tables, normalize line-item
+tables into COL_* layout, and repair page-break overflow values.
+
+
+3. _dedupe_repeated_line_level_tables()
+---------------------------------------
+
+Call:
+
+    cleaned_tables_json = _dedupe_repeated_line_level_tables(cleaned_tables_json)
+
+Purpose:
+
+This removes duplicate line-level tables that appear on adjacent pages.
+
+The code considers a table to be a line-level table when the first row has keys
+that normalize to:
+
+    seq
+    enteredqty
+    orderedqty
+
+Important helper functions used:
+
+    _is_line_level_table(table)
+        Returns True if the table has Seq, Entered Qty, and Ordered Qty columns.
+
+    _line_level_signature(table)
+        Builds a signature from rows:
+
+            (Seq, normalized Size, Entered Qty, Ordered Qty)
+
+        This allows the code to compare whether two line-level tables are the
+        same table.
+
+What it does step by step:
+
+    1. It copies the tables_by_page dictionary.
+
+    2. It sorts pages numerically:
+
+            page_1, page_2, page_3...
+
+    3. For every adjacent page pair, it checks:
+
+            previous page tables
+            next page tables
+
+    4. It finds line-level tables on both pages.
+
+    5. If either page has no line-level table, it does nothing.
+
+    6. It builds signatures for next page line-level tables.
+
+    7. It only removes duplicates from the previous page when:
+
+            previous page has mixed content
+            next page has only line-level content
+            the same line-level signature appears on the next page
+
+    8. Matching line-level tables are removed from the previous page.
+
+Example:
+
+Before:
+
+    page_1:
+        table A: metadata table
+        table B: line-level table, rows Seq 1 and Seq 2
+
+    page_2:
+        table C: same line-level table, rows Seq 1 and Seq 2
+
+After:
+
+    page_1:
+        table A only
+
+    page_2:
+        table C stays
+
+Why:
+
+The function assumes the line-level table repeated at the page boundary, and
+the cleaner version belongs on page_2.
+
+Main effect:
+
+It removes duplicate repeated line-level tables across adjacent pages. It does
+not add new tables.
+
+
+4. _prefer_semantic_order_tables()
+----------------------------------
+
+Call:
+
+    cleaned_tables_json = _prefer_semantic_order_tables(
+        cleaned_tables_json,
+        _extract_boardriders_order_tables(pdf_path),
+    )
+
+Purpose:
+
+This replaces messy Camelot/pdfplumber line-item tables with cleaner semantic
+tables extracted specifically for Boardriders/Avery order layouts.
+
+Important related function:
+
+    _extract_boardriders_order_tables(pdf_path)
+
+This opens the PDF with pdfplumber and looks for order table rows using semantic
+rules instead of relying on the raw Camelot grid. It can parse:
+
+    - Boardriders line headers
+    - cut-style line headers
+    - fragmented order rows
+    - regular semantic order rows
+    - total quantity rows
+    - continuation rows
+
+It returns page-wise semantic tables shaped like:
+
+    {
+        "page_1": [
+            [
+                {"Line #": "1", "Part Number": "CB123", "Size": "S", "Quantity": "100"},
+                {"Line #": "2", "Part Number": "CB124", "Size": "M", "Quantity": "200"}
+            ]
+        ]
+    }
+
+What _prefer_semantic_order_tables() does:
+
+    1. If no semantic order_tables are found, it returns existing_tables
+       unchanged.
+
+    2. It copies existing_tables.
+
+    3. For each page that has semantic tables, it gets the current cleaned
+       tables for that page.
+
+    4. It builds a kept list from current tables.
+
+    5. It removes these table types from current tables:
+
+        a. Synthetic COL_* tables.
+           These are generic Camelot artifacts.
+
+        b. Total-only tables.
+           Example: one-row table containing only "Total Quantity".
+
+        c. COL_* layout tables that contain line items.
+
+        d. Any table that appears to contain line items.
+
+    6. It replaces the page with:
+
+            semantic_tables + kept
+
+Example:
+
+Before:
+
+    cleaned_tables_json = {
+        "page_1": [
+            messy Camelot line-item table,
+            metadata table
+        ]
+    }
+
+    order_tables = {
+        "page_1": [
+            clean semantic Boardriders table
+        ]
+    }
+
+After:
+
+    cleaned_tables_json = {
+        "page_1": [
+            clean semantic Boardriders table,
+            metadata table
+        ]
+    }
+
+Main effect:
+
+It prefers cleaner semantic order-line extraction over messy Camelot extraction,
+but it keeps non-line-item tables such as metadata/KV-style tables.
+
+
+5. _prefer_dbdr_order_tables()
+------------------------------
+
+Call:
+
+    cleaned_tables_json = _prefer_dbdr_order_tables(
+        cleaned_tables_json,
+        _dbdr_tables,
+    )
+
+This only runs when:
+
+    _is_dbdr_cut_style_pdf(full_text)
+
+returns True.
+
+Purpose:
+
+This is similar to _prefer_semantic_order_tables(), but specifically for DBDR
+cut-style PDFs.
+
+What it does:
+
+    1. If no dbdr_tables are found, it returns existing_tables unchanged.
+
+    2. It copies existing_tables.
+
+    3. For every page with DBDR semantic tables:
+
+        a. It gets current tables for that page.
+
+        b. It drops current tables that have line items.
+
+        c. It drops total-only tables.
+
+        d. It keeps non-line-item tables such as metadata.
+
+        e. It replaces the page with:
+
+                semantic_tables + kept
+
+Example:
+
+Before:
+
+    page_1:
+        messy Camelot DBDR line-item table
+        metadata table
+        total-only table
+
+DBDR semantic extraction:
+
+    page_1:
+        clean DBDR line-item table with total sentinel row
+
+After:
+
+    page_1:
+        clean DBDR line-item table
+        metadata table
+
+Main effect:
+
+It replaces DBDR line-item tables with cleaner DBDR-specific parsed tables.
+
+
+6. AD report block
+------------------
+
+This is not one of the six selected direct calls, but it mutates
+cleaned_tables_json between _prefer_dbdr_order_tables() and
+_drop_empty_compulsory_col_tables().
+
+It runs only when the full text contains:
+
+    AD Variable Data Capture Report
+
+Purpose:
+
+AD reports have special table structures. The code extracts AD tables with
+regex and page text, then replaces or augments cleaned_tables_json.
+
+Important changes:
+
+    If cleaned_tables_json already has a Camelot line-level table containing
+    keys like "Entered Qty", then the code keeps the existing table and appends
+    only AD non-line tables:
+
+        cleaned_tables_json[_page_key] = existing + ad_non_line
+
+    Otherwise, it replaces that page's tables with AD extracted tables:
+
+        cleaned_tables_json[_page_key] = _page_tables
+
+Then for AD reports only, generic COL_* Camelot artifacts are removed:
+
+    if all keys are COL_0, COL_1, COL_2...
+        skip that table
+
+Example:
+
+Before:
+
+    page_1:
+        generic COL_* Camelot table
+
+AD extraction:
+
+    page_1:
+        design rows
+        layout rows
+        line rows
+
+After:
+
+    page_1:
+        design rows
+        layout rows
+        line rows
+
+Main effect:
+
+For AD reports, cleaned_tables_json can be heavily replaced by AD-specific
+tables.
+
+
+7. _drop_empty_compulsory_col_tables()
+--------------------------------------
+
+Call:
+
+    cleaned_tables_json = _drop_empty_compulsory_col_tables(cleaned_tables_json)
+
+Purpose:
+
+This removes tiny noisy COL_* tables that only contain "compulsory field"
+information and no useful line items.
+
+What it checks:
+
+For each table:
+
+    - table is a list
+    - table is not empty
+    - table is a COL_* layout table
+    - table length is <= 2 rows
+    - table does not have line items
+    - joined text contains "compulsory field"
+
+If all are true, it drops the table.
+
+Example:
+
+Before:
+
+    page_1:
+        [
+            {"COL_0": "Compulsory field", "COL_1": ""},
+            {"COL_0": "", "COL_1": ""}
+        ]
+        real item table
+
+After:
+
+    page_1:
+        real item table
+
+Main effect:
+
+It filters noise. It does not add or rewrite useful tables.
+
+
+8. _merge_nike_size_continuation_tables()
+-----------------------------------------
+
+Call:
+
+    cleaned_tables_json = _merge_nike_size_continuation_tables(cleaned_tables_json)
+
+Purpose:
+
+This repairs Nike tables where size/quantity rows are split into separate
+continuation tables. It merges those continuation rows into the active main
+Nike item table.
+
+Important helpers:
+
+    _promote_embedded_nike_header_table(table)
+        If a COL_* table has a header row embedded inside its values, such as
+        "ITEM CODE", "SEASON", "QUANTITY", it promotes that row into actual
+        dictionary keys.
+
+    _find_nike_main_size_keys(table)
+        Finds the main Nike table by checking whether headers contain:
+
+            ITEM CODE
+            SEASON
+
+        Then it finds:
+
+            size column
+            quantity column
+
+    _nike_table_has_size_data(table, size_key, qty_key)
+        Confirms the main table has real size rows like S/M/L/XL and numeric qty.
+
+    _extract_nike_size_continuation_rows(table)
+        Finds rows in continuation COL_* tables where one cell is a Nike size
+        token and the next cell is a number.
+
+        Size tokens:
+
+            XS, S, M, L, XL, XXL, 2XL, 3XL, 4XL, 5XL, 6XL, 7XL
+
+What it does step by step:
+
+    1. For each page, it creates a new merged table list.
+
+    2. It walks tables in order.
+
+    3. If a table is a Nike main table:
+
+        a. It must have ITEM CODE and SEASON in headers.
+
+        b. It must have size and quantity columns.
+
+        c. It must already have at least one size/quantity data row.
+
+        d. It becomes the active_main table.
+
+    4. If a later table contains continuation size rows and active_main exists:
+
+        a. It reads each continuation pair, for example:
+
+                S -> 100
+                M -> 200
+                L -> 300
+
+        b. It checks whether that size already exists in active_main.
+
+        c. If not, it creates a blank row using the active table's same headers.
+
+        d. It fills only the size and quantity columns.
+
+        e. It appends the new row to active_main.
+
+        f. It does not keep the continuation table separately.
+
+    5. If a table is not mergeable, it is kept as its own table.
+
+Example:
+
+Before:
+
+    page_1:
+        main Nike table:
+            {"Item Code": "ABC", "Season": "F26", "Size": "S", "Quantity": "100"}
+
+        continuation table:
+            {"COL_0": "M", "COL_1": "200"}
+            {"COL_0": "L", "COL_1": "300"}
+
+After:
+
+    page_1:
+        main Nike table:
+            {"Item Code": "ABC", "Season": "F26", "Size": "S", "Quantity": "100"}
+            {"Item Code": "",    "Season": "",    "Size": "M", "Quantity": "200"}
+            {"Item Code": "",    "Season": "",    "Size": "L", "Quantity": "300"}
+
+The continuation table is removed because its rows were merged into the main
+table.
+
+Main effect:
+
+It appends continuation size rows into the active Nike table and removes the
+separate continuation table from output.
+
+
+9. _normalize_internal_meta_tables()
+------------------------------------
+
+Call:
+
+    cleaned_tables_json = _normalize_internal_meta_tables(cleaned_tables_json)
+
+Purpose:
+
+This converts raw internal metadata tables into a clean generic structure:
+
+    {"Field": "...", "Value": "..."}
+
+It targets tables where rows look like:
+
+    COL_0 | some text containing metadata
+
+What it checks:
+
+For each table:
+
+    - table must be a list of dictionaries
+    - it scans row values
+    - it keeps only rows where:
+
+            there are at least 2 non-empty values
+            first non-empty value is "COL_0"
+
+    - if at least 3 such raw rows exist and parsed meta rows are found, it
+      replaces the whole table with meta_rows.
+
+Important helpers:
+
+    _split_generic_internal_meta_text(text)
+
+This parses metadata text in three styles:
+
+    Case A: repeated inline key/value text with colons
+
+        "Buyer: Nike Vendor: ABC"
+
+        becomes:
+
+            {"Field": "Buyer",  "Value": "Nike"}
+            {"Field": "Vendor", "Value": "ABC"}
+
+    Case B: plain value followed by a label ending with #
+
+        "12345 Account #"
+
+        becomes:
+
+            {"Field": "Account #", "Value": "12345"}
+
+    Case C: single short label with no number
+
+        "Shipping Instructions"
+
+        becomes:
+
+            {"Field": "Shipping Instructions", "Value": ""}
+
+    _canonical_meta_label(label)
+
+This maps known labels through key_map_lower and KV_REPAIR_ALIAS_ENTRIES so
+similar labels become canonical keys.
+
+Example:
+
+Before:
+
+    page_1:
+        [
+            {"COL_0": "COL_0", "COL_1": "Buyer: Nike Vendor: ABC"},
+            {"COL_0": "COL_0", "COL_1": "12345 Account #"},
+            {"COL_0": "COL_0", "COL_1": "Shipping Instructions"}
+        ]
+
+After:
+
+    page_1:
+        [
+            {"Field": "Buyer", "Value": "Nike"},
+            {"Field": "Vendor", "Value": "ABC"},
+            {"Field": "Account #", "Value": "12345"},
+            {"Field": "Shipping Instructions", "Value": ""}
+        ]
+
+Main effect:
+
+It replaces internal metadata COL_* artifacts with clear Field/Value rows.
+
+
+10. Summary of what cleaned_tables_json can carry
+-------------------------------------------------
+
+After all selected functions and conditional blocks, cleaned_tables_json may
+contain these cases:
+
+    1. Normal Camelot/pdfplumber cleaned tables.
+
+    2. Split logical chunks from a larger extracted table.
+
+    3. Line-level summary tables.
+
+    4. Size breakdown tables.
+
+    5. Continuation rows recovered from full_text.
+
+    6. Boardriders/Avery semantic order tables that replace messy line-item
+       tables.
+
+    7. DBDR semantic order tables that replace messy DBDR line-item tables.
+
+    8. AD Variable Data Capture Report tables, when that report type is
+       detected.
+
+    9. Nike main size tables with continuation sizes merged into them.
+
+    10. Normalized metadata tables in {"Field": ..., "Value": ...} format.
+
+    11. Non-line-item tables kept beside semantic order tables, such as
+        metadata and key/value-style tables.
+
+Tables that may be removed:
+
+    1. Total-only tables.
+
+    2. Duplicate repeated line-level tables across adjacent pages.
+
+    3. Synthetic/generic COL_* line-item artifacts when better semantic tables
+       exist.
+
+    4. Tiny "compulsory field" COL_* noise tables.
+
+    5. AD report generic COL_* Camelot artifacts.
+
+    6. Separate Nike continuation size tables after they are merged into the
+       active Nike main table.
+
+
+11. Important note for POMatching issue
+---------------------------------------
+
+The POMatching1 to POMatching5 issue is usually already present before these
+post-processing functions. It starts during Camelot extraction when Camelot
+receives a PDF table cell like:
+
+    POMatching1 POMatching2 POMatching3 POMatching4 POMatching5
+
+as one cell.
+
+That means cleaned_tables_json carries the merged value forward unless a later
+function splits it. The selected post-processing functions do not currently
+split POMatching headers. The cleanest extraction-side fix is to use Camelot
+lattice with split_text=True or add a targeted header repair before
+table_to_json.
+

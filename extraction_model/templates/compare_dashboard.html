@@ -1,0 +1,628 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Extraction Agent | Compare Mode{% endblock %}
+
+{% block extra_head %}
+<style>
+  body {
+    background: #f1f5f9;
+    background-image: radial-gradient(at 0% 0%, rgba(96, 165, 250, 0.05) 0px, transparent 50%),
+                      radial-gradient(at 100% 0%, rgba(0, 56, 168, 0.03) 0px, transparent 50%);
+    min-height: 100vh;
+  }
+
+  /* ── Page Layout ── */
+  .page-wrap {
+    width: 100%;
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 1.5rem 2rem;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    height: calc(100vh - 72px);
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  @media (min-width: 992px) {
+    .page-wrap {
+      grid-template-columns: 380px 1fr;
+      align-items: stretch;
+    }
+    .page-wrap > section {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 0;
+    }
+  }
+
+  @media (max-width: 991px) {
+    .page-wrap {
+      height: auto;
+      overflow: visible;
+      padding: 1rem;
+    }
+  }
+
+  /* ── Card Shell ── */
+  .glass-card {
+    background: #ffffff;
+    border: 1px solid rgba(226, 232, 240, 0.8);
+    border-radius: 20px;
+    box-shadow:
+      0 10px 15px -3px rgba(0, 0, 0, 0.05),
+      0 4px 6px -2px rgba(0, 0, 0, 0.02),
+      0 0 0 1px rgba(0, 0, 0, 0.01);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+    flex: 1;
+  }
+
+  .left-section .glass-card {
+    flex: 1;
+    max-height: 100%;
+    overflow: hidden;
+  }
+
+  /* ── Card Header ── */
+  .carter-card-header {
+    background: linear-gradient(90deg, #001a4d 0%, #0038a8 100%);
+    border-bottom: none;
+    padding: 0.65rem 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    flex-shrink: 0;
+  }
+
+  .carter-card-header i {
+    color: #93c5fd;
+    font-size: 1rem;
+  }
+
+  /* ── Card Body ── */
+  .carter-card-body {
+    padding: 1.25rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* ── File Slots ── */
+  .file-slots-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    flex: 1;
+    margin-top: 0.75rem;
+    min-height: 0;
+  }
+
+  .file-slot {
+    border: 2px dashed #e2e8f0;
+    border-radius: 14px;
+    padding: 1rem;
+    background: #f8fafc;
+    transition: all 0.2s ease;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    margin-bottom: 0;
+  }
+
+  .file-slot:hover {
+    border-color: #0038a8;
+    background: #f0f7ff;
+  }
+
+  .slot-name {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 0.4rem;
+  }
+
+  /* ── Run Button ── */
+  .btn-royal {
+    background: linear-gradient(135deg, #001a4d 0%, #0038a8 100%);
+    color: #fff;
+    border-radius: 12px;
+    padding: 0.85rem;
+    font-weight: 700;
+    width: 100%;
+    border: none;
+    box-shadow: 0 4px 12px rgba(0, 56, 168, 0.25);
+    margin-top: 1.5rem;
+    cursor: pointer;
+    transition: opacity 0.2s;
+    font-size: 0.95rem;
+  }
+
+  .btn-royal:hover { opacity: 0.9; }
+  .btn-royal:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  /* ── Right Panel ── */
+  .right-section {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* UPDATED: Applies 3px blue borders exclusively to the top and bottom edges */
+  .right-section .glass-card {
+    height: 100%;
+    flex: 1;
+    min-height: 0;
+    border-top: 3px solid #0038a8;
+    border-bottom: 3px solid #0038a8;
+  }
+
+  .table-card-header {
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid #f1f5f9;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    background: #fff;
+    flex-shrink: 0;
+    border-radius: 20px 20px 0 0;
+  }
+
+  /* ── Scrollable Table ── */
+  .table-scroll-area {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+  }
+
+  .table-scroll-area::-webkit-scrollbar { width: 6px; }
+  .table-scroll-area::-webkit-scrollbar-track { background: #f8fafc; }
+  .table-scroll-area::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+
+  /* ── Pinned Pagination Footer ── */
+  .table-card-footer {
+    flex-shrink: 0;
+    padding: 0.65rem 1rem;
+    border-top: 1px solid #f1f5f9;
+    background: #f8fafc;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 0 0 20px 20px;
+  }
+
+  /* ── Search Filter ── */
+  .search-filter-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    padding: 0.4rem 0.9rem;
+    flex: 1;
+    max-width: 420px;
+  }
+  .search-filter-wrap i { color: #94a3b8; font-size: 0.9rem; flex-shrink: 0; }
+  .search-filter-wrap input {
+    border: none;
+    background: transparent;
+    outline: none;
+    font-size: 0.85rem;
+    color: #334155;
+    width: 100%;
+  }
+  .search-filter-wrap input::placeholder { color: #94a3b8; }
+
+  .badge-total {
+    background: #ffffff;
+    color: #1e293b;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .show-select {
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #334155;
+    background: #fff;
+    cursor: pointer;
+    outline: none;
+  }
+
+  /* ── Table ── */
+  .table thead th {
+    position: sticky;
+    top: 0;
+    background: #f8fafc;
+    z-index: 10;
+    padding: 0.7rem 1rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 2px solid #e2e8f0;
+  }
+
+  .table tbody td {
+    padding: 0.45rem 1rem;
+    border-bottom: 1px solid #eef0f5;
+    vertical-align: middle;
+    transition: background 0.12s;
+  }
+
+  .title-primary {
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: #1e293b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 400px;
+  }
+  .title-secondary {
+    font-size: 0.72rem;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 400px;
+    margin-top: 1px;
+  }
+
+  .table tbody tr:hover td {
+    background: #f0f7ff;
+  }
+
+  .table tbody tr:hover td:first-child {
+    box-shadow: inset 3px 0 0 #0038a8;
+  }
+
+  .table tbody tr:last-child td { border-bottom: none; }
+
+  .file-id-badge {
+    display: inline-block;
+    background: #eff6ff;
+    color: #0038a8;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    padding: 0.18rem 0.55rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+  }
+
+  .view-pill {
+    color: #059669;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+    padding: 0.3rem 0.8rem;
+    border-radius: 8px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    transition: all 0.15s;
+  }
+
+  .view-pill:hover {
+    background: #059669;
+    color: #fff;
+    border-color: #059669;
+  }
+
+  /* ── Pagination ── */
+  .pagination .page-link {
+    border-radius: 8px !important;
+    margin: 0 2px;
+    border: 1px solid #e2e8f0;
+    color: #0038a8;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.35rem 0.65rem;
+    line-height: 1.4;
+  }
+
+  .pagination .page-item.active .page-link,
+  .pagination .page-item.active span.page-link {
+    background: #0038a8;
+    border-color: #0038a8;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(0, 56, 168, 0.25);
+  }
+
+  .badge-soft {
+    background: #eff6ff;
+    color: #0038a8;
+    border: 1px solid #bfdbfe;
+    border-radius: 20px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .no-results-row { display: none; }
+
+  /* ── Processing Overlay ── */
+  #processing-popup {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(8px);
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    text-align: center;
+    padding: 1rem;
+  }
+
+  .loader-panel {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 16px;
+    padding: 2rem 2.5rem;
+    min-width: 280px;
+  }
+</style>
+{% endblock %}
+
+{% block nav_links %}
+  <a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm fw-bold px-3 d-flex align-items-center gap-2" style="background-color: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 8px;">
+    <i class="bi bi-arrow-left" style="font-size: 1.1rem; line-height: 1;"></i> Dashboard
+  </a>
+{% endblock %}
+
+{% block content %}
+<main class="page-wrap">
+
+  <!-- LEFT: Upload form -->
+  <section class="left-section">
+    <div class="glass-card">
+      <div class="carter-card-header">
+        <i class="bi bi-bezier2"></i> Compare Files
+      </div>
+      <div class="carter-card-body">
+        <form id="compareForm" method="post" action="{% url 'process_compare' %}" enctype="multipart/form-data">
+          {% csrf_token %}
+
+          <label class="small fw-bold text-muted mb-1">Run Title (optional)</label>
+<input 
+  name="title" 
+  class="form-control" 
+  placeholder="e.g. Q2 invoice validation" 
+  style="border-radius: 10px;" 
+  maxlength="255"
+>
+          <div class="file-slots-wrap">
+            <div class="file-slot">
+              <div class="slot-name"><i class="bi bi-file-earmark-text text-primary me-1"></i> File A</div>
+              <input id="fileA" name="files" type="file" class="form-control form-control-sm mt-1" required>
+              <div id="fileAHelp" class="small text-muted mt-1"></div>
+            </div>
+
+            <div class="file-slot">
+              <div class="slot-name"><i class="bi bi-file-earmark-plus text-info me-1"></i> File B</div>
+              <input id="fileB" name="files" type="file" class="form-control form-control-sm mt-1" required>
+              <div id="fileBHelp" class="small text-muted mt-1"></div>
+            </div>
+
+            <div class="small text-muted ps-1 opacity-75" style="flex: 0;">
+              <i class="bi bi-info-circle me-1"></i> Excel, PDF, and Images supported.
+            </div>
+          </div>
+
+          <button id="compareSubmitBtn" type="submit" class="btn-royal">
+            <i class="bi bi-bezier2 me-2"></i>Run Comparison
+          </button>
+        </form>
+      </div>
+    </div>
+
+    {% if messages %}
+    <div class="glass-card p-3 mt-2">
+      {% for message in messages %}
+      <div class="alert alert-warning mb-0">{{ message }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- RIGHT: Comparisons table -->
+  <section class="right-section">
+    <div class="glass-card">
+
+      <!-- Pinned header -->
+      <div class="table-card-header">
+        <div class="search-filter-wrap">
+          <i class="bi bi-search"></i>
+          <input type="text" id="tableSearch" placeholder="Filter by title...">
+        </div>
+        <span class="badge-total">TOTAL: {{ recent_count }}</span>
+      </div>
+
+      <!-- Scrollable table -->
+      <div class="table-scroll-area">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th class="ps-4">File ID</th>
+              <th>Title</th>
+              <th>Date</th>
+              <th class="text-end pe-4">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for run in recent_comparisons %}
+            <tr style="cursor:pointer;" data-title="{{ run.source_file_a.original_name }} {{ run.source_file_b.original_name }}">
+              <td class="ps-4"><span class="file-id-badge">#{{ run.id }}</span></td>
+              <td>
+                <div class="title-primary">{{ run.source_file_a.original_name }}</div>
+                <div class="title-secondary">{{ run.source_file_b.original_name }}</div>
+              </td>
+              <td><span class="small text-muted">{{ run.created_at|date:"M d, Y h:i A" }}</span></td>
+              <td class="text-end pe-4">
+                <div class="d-inline-flex align-items-center gap-2">
+                  <a href="{% url 'compare_detail' run.id %}" class="view-pill" onclick="event.stopPropagation();">View</a>
+                  <i class="bi bi-chevron-right text-muted" style="font-size:0.75rem;"></i>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="4" class="text-center text-muted py-5">
+                <i class="bi bi-inbox fs-2 d-block mb-2 opacity-25"></i>
+                No comparison runs yet.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pinned pagination footer — always visible -->
+      <div class="table-card-footer">
+        <div class="d-flex align-items-center gap-2">
+          <span class="small fw-bold" style="color:#64748b;">SHOW</span>
+          <select id="perPageSelect" class="show-select">
+            <option value="5" {% if per_page == 5 or not per_page %}selected{% endif %}>5</option>
+            <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
+            <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+          </select>
+        </div>
+        {% if recent_comparisons.has_other_pages %}
+        <nav>
+          <ul class="pagination pagination-sm mb-0">
+            {% if recent_comparisons.has_previous %}
+            <li class="page-item">
+              <a class="page-link" href="?page={{ recent_comparisons.previous_page_number }}&per_page={{ per_page|default:5 }}"><i class="bi bi-chevron-left"></i></a>
+            </li>
+            {% endif %}
+
+            {% for num in recent_comparisons.paginator.page_range %}
+              {% if recent_comparisons.number == num %}
+              <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+              {% elif num > recent_comparisons.number|add:"-3" and num < recent_comparisons.number|add:"3" %}
+              <li class="page-item"><a class="page-link" href="?page={{ num }}&per_page={{ per_page|default:5 }}">{{ num }}</a></li>
+              {% endif %}
+            {% endfor %}
+
+            {% if recent_comparisons.has_next %}
+            <li class="page-item">
+              <a class="page-link" href="?page={{ recent_comparisons.next_page_number }}&per_page={{ per_page|default:5 }}"><i class="bi bi-chevron-right"></i></a>
+            </li>
+            {% endif %}
+          </ul>
+        </nav>
+        {% endif %}
+      </div>
+
+    </div>
+  </section>
+</main>
+
+<div id="processing-popup">
+  <div class="loader-panel">
+    <div class="spinner-border mb-3" role="status"></div>
+    <h2 class="h5 fw-bold mb-2">Comparing Files</h2>
+    <p class="text-info opacity-75 mb-0">Extraction Agent is processing your request...</p>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function updateFileLabel(inputId, helpId) {
+      const input = document.getElementById(inputId);
+      const help = document.getElementById(helpId);
+      const file = input.files && input.files[0];
+      
+      if (file) {
+        const name = file.name;
+        // If the filename is longer than 40 characters, cleanly truncate the middle
+        if (name.length > 40) {
+          help.textContent = name.substring(0, 20) + "..." + name.substring(name.length - 15);
+        } else {
+          help.textContent = name;
+        }
+      } else {
+        help.textContent = "";
+      }
+    }
+  document.getElementById("fileA").addEventListener("change", () => updateFileLabel("fileA", "fileAHelp"));
+  document.getElementById("fileB").addEventListener("change", () => updateFileLabel("fileB", "fileBHelp"));
+
+  document.getElementById("compareForm").addEventListener("submit", function (e) {
+    const fileA = document.getElementById("fileA").files[0];
+    const fileB = document.getElementById("fileB").files[0];
+    const hasZip = [fileA, fileB].some(f => f && f.name.toLowerCase().endsWith(".zip"));
+
+    if (!fileA || !fileB) {
+      e.preventDefault();
+      alert("Please choose exactly two files.");
+      return;
+    }
+
+    if (hasZip) {
+      e.preventDefault();
+      alert("ZIP files are not allowed in compare mode.");
+      return;
+    }
+
+    document.getElementById("processing-popup").style.display = "flex";
+    const btn = document.getElementById("compareSubmitBtn");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Processing...';
+  });
+
+  window.addEventListener("pageshow", function () {
+    document.getElementById("processing-popup").style.display = "none";
+    const btn = document.getElementById("compareSubmitBtn");
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-bezier2 me-2"></i>Run Comparison';
+  });
+
+  // Client-side title filter
+  document.getElementById("tableSearch").addEventListener("input", function () {
+    const q = this.value.toLowerCase();
+    document.querySelectorAll("tbody tr[data-title]").forEach(tr => {
+      tr.style.display = tr.dataset.title.toLowerCase().includes(q) ? "" : "none";
+    });
+  });
+
+  // Per-page selector
+  document.getElementById("perPageSelect").addEventListener("change", function () {
+    const url = new URL(window.location.href);
+    url.searchParams.set("per_page", this.value);
+    url.searchParams.set("page", "1");
+    window.location.href = url.toString();
+  });
+</script>
+{% endblock %}

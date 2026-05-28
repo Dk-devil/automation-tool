@@ -1,0 +1,1082 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Extraction Agent | Comparison #{{ run.id }}{% endblock %}
+
+{% block extra_head %}
+  <style>
+    :root {
+      --deep-navy: #001a4d;
+      --royal-blue: #0038a8;
+      --border: #e2e8f0;
+      --ok: #166534;
+      --warn: #b45309;
+      --bad: #b91c1c;
+      --text-muted: #64748b;
+    }
+    body { margin:0; background:linear-gradient(180deg,#eef4ff 0%,#ffffff 42%); font-family:"Inter",sans-serif; color:#0f172a; }
+    .page-wrap { max-width:1340px; margin:1.4rem auto 2rem; padding:0 1rem; display:grid; gap:1rem; }
+    .glass-card { background:#fff; border:1px solid var(--border); border-radius:16px; box-shadow:0 8px 24px rgba(15,23,42,.06); }
+    .section-title { font-family:"Plus Jakarta Sans",sans-serif; font-weight:800; text-transform:uppercase; letter-spacing:1px; font-size:.76rem; color:var(--royal-blue); margin-bottom:.9rem; }
+    .summary-grid { display:grid; gap:.75rem; grid-template-columns:repeat(1,minmax(0,1fr)); }
+    @media(min-width:768px){ .summary-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(min-width:1200px){ .summary-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
+    .metric { border:1px solid var(--border); border-radius:12px; padding:.9rem; background:#fbfdff; }
+    .metric-label { font-size:.72rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.6px; font-weight:700; margin-bottom:.25rem; }
+    .metric-value { font-size:1.15rem; font-weight:800; line-height:1.1; }
+    .light-note { color:var(--text-muted); font-size:.82rem; }
+    .status-pill { font-size:.68rem; padding:.22rem .52rem; border-radius:999px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; display:inline-block; }
+    .status-matched  { background:#dcfce7; color:var(--ok);  border:1px solid #bbf7d0; }
+    .status-different{ background:#fef3c7; color:var(--warn);border:1px solid #fde68a; }
+    .status-missing  { background:#fee2e2; color:var(--bad); border:1px solid #fecaca; }
+    .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace; font-size:.76rem; word-break:break-word; }
+    .table-wrap { border:1px solid var(--border); border-radius:12px; overflow:auto; max-height:420px; }
+    .table thead th { background:#f8fafc; font-size:.72rem; text-transform:uppercase; letter-spacing:.6px; color:#475569; border-bottom:1px solid var(--border); position:sticky; top:0; z-index:1; }
+    .anchor-chip { border-radius:999px; background:#e0ecff; border:1px solid #bfd6ff; color:#1247a6; font-size:.72rem; font-weight:700; padding:.25rem .6rem; display:inline-block; margin:.2rem .2rem 0 0; }
+    .pair-title { font-family:"Plus Jakarta Sans",sans-serif; font-size:.95rem; font-weight:800; color:#0f172a; }
+    .section-divider { border:none; border-top:1px solid var(--border); margin:1.25rem 0; }
+    .stats-bar .table-wrap { max-height:none; }
+    .order-line-list { display:grid; gap:.9rem; }
+    .order-line-card { border:1px solid var(--border); border-radius:14px; background:#fbfdff; overflow:hidden; }
+    .order-line-head { display:flex; justify-content:space-between; align-items:center; gap:.75rem; padding:.85rem 1rem; background:linear-gradient(180deg,#f8fbff 0%,#eef5ff 100%); border-bottom:1px solid var(--border); }
+    .order-line-title { font-family:"Plus Jakarta Sans",sans-serif; font-size:.86rem; font-weight:800; color:var(--royal-blue); letter-spacing:.4px; text-transform:uppercase; }
+    .order-line-meta { font-size:.76rem; color:var(--text-muted); }
+    .order-line-card .table-wrap { border:0; border-radius:0; max-height:none; }
+    .order-value { font-weight:600; word-break:break-word; color:#0f172a; }
+    .order-value-different { background:#fff7ed; color:var(--warn); }
+    .order-value-missing    { background:#fef2f2; color:#94a3b8; font-style:italic; }
+    .pair-signal { margin-top:.5rem; display:inline-flex; align-items:baseline; gap:.55rem; padding:.55rem .8rem; border-radius:12px; background:#eef5ff; border:1px solid #cfe0ff; }
+    .pair-signal-label { font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.75px; color:var(--royal-blue); }
+    .pair-signal-value { font-family:"Plus Jakarta Sans",sans-serif; font-size:1.1rem; font-weight:800; color:#0f172a; line-height:1; }
+
+    /* ── Summary line table ── */
+    .summary-line-wrap { border:1px solid var(--border); border-radius:12px; overflow:hidden; margin-top:1.25rem; }
+    .summary-line-skeleton { padding:.75rem 1rem; }
+    .sk-row { height:12px; border-radius:6px; background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%); background-size:200% 100%; animation:shimmer 1.4s infinite; margin-bottom:.6rem; }
+    @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+    .summary-line-table { width:100%; border-collapse:collapse; font-size:.78rem; }
+    .summary-line-table thead th { background:#f8fafc; font-size:.68rem; text-transform:uppercase; letter-spacing:.6px; color:#475569; font-weight:700; padding:.5rem .75rem; border-bottom:1px solid var(--border); white-space:nowrap; }
+    .summary-line-table thead th.c { text-align:center; }
+    .summary-line-table tbody tr { border-bottom:1px solid var(--border); }
+    .summary-line-table tbody tr:last-child { border-bottom:none; }
+    .summary-line-table tbody tr:hover td { background:#f8fafc; }
+    .summary-line-table tbody td { padding:.6rem .75rem; vertical-align:middle; background:#fff; }
+    .summary-line-table tbody td.c { text-align:center; }
+    .summary-line-table .col-div { border-left:1px solid var(--border); }
+    .slt-line { font-weight:700; font-size:.8rem; color:#0f172a; }
+    .po-badge { display:inline-block; background:transparent; color:#64748b; border:none; font-size:.72rem; font-weight:400; font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; }
+    .slt-pages { margin-top:.3rem; display:flex; align-items:center; gap:.25rem; flex-wrap:wrap; }
+    .page-tag { display:inline-block; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:4px; padding:.1rem .4rem; font-size:.65rem; color:#475569; font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; }
+    .page-arrow { color:#94a3b8; font-size:.7rem; }
+    .cnt { font-size:.72rem; font-weight:600; display:inline-block; padding:.15rem .45rem; border-radius:4px; min-width:24px; text-align:center; }
+    .c-tot  { background:#f1f5f9; color:#334155; }
+    .c-ok   { background:#dcfce7; color:#166534; }
+    .c-warn { background:#fef3c7; color:#92400e; }
+    .c-bad  { background:#fee2e2; color:#991b1b; }
+    .c-neu  { color:#cbd5e1; }
+    .slt-total-row td { background:#f8fafc !important; border-top:1.5px solid #e2e8f0; text-align:center; }
+    .slt-total-row td:first-child { text-align:left; }
+    .slt-total-label { font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#475569; }
+    .tn { font-size:.72rem; font-weight:600; display:inline-block; padding:.15rem .45rem; border-radius:4px; min-width:24px; text-align:center; }
+    .tn-tot  { background:#f1f5f9; color:#334155; }
+    .tn-ok   { background:#dcfce7; color:#166534; }
+    .tn-warn { background:#fef3c7; color:#92400e; }
+    .tn-bad  { background:#fee2e2; color:#991b1b; }
+    .tn-neu  { color:#cbd5e1; }
+
+    /* ── Async loading UI ── */
+    #pairs-progress-wrap { padding:1.2rem; }
+    #pairs-progress-bar-inner { transition:width .3s ease; }
+    .pair-skeleton { border:1px solid var(--border); border-radius:16px; background:#fff; padding:1.5rem; }
+    .skeleton-line { height:14px; border-radius:6px; background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%); background-size:200% 100%; animation:shimmer 1.4s infinite; margin-bottom:.75rem; }
+    .skeleton-line.short { width:40%; }
+    .skeleton-line.medium { width:65%; }
+    #pairs-done-msg { display:none; }
+  </style>
+{% endblock %}
+
+{% block nav_links %}
+  <a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm fw-bold">Dashboard</a>
+{% endblock %}
+
+{% block content %}
+
+<main class="page-wrap">
+  <div class="mb-2">
+  <a href="{% url 'compare_dashboard' %}" class="text-decoration-none d-inline-flex align-items-center gap-2 text-muted fw-bold small hover-primary" style="transition: all 0.2s ease;">
+    <span class="d-inline-flex align-items-center justify-content-center text-white rounded-circle" 
+          style="background-color: var(--royal-blue); width: 28px; height: 28px; font-size: 0.85rem;">
+      <i class="bi bi-arrow-left"></i>
+    </span>
+    <span class="text-uppercase tracking-wider" style="color: #475569; font-size: 0.8rem; font-weight: 700;">Back</span>
+  </a>
+</div>
+  <!-- ── Run Metadata ── -->
+  <section class="glass-card p-4">
+    <div class="section-title"><i class="bi bi-diagram-3-fill me-2"></i>Run Metadata</div>
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="metric">
+          <div class="metric-label">File A</div>
+          <div class="metric-value">{{ run.source_file_a.original_name }}</div>
+          <div class="light-note mt-1">{{ run.source_file_a.file_type|upper }}</div>
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <div class="metric">
+          <div class="metric-label">File B</div>
+          <div class="metric-value">{{ run.source_file_b.original_name }}</div>
+          <div class="light-note mt-1">{{ run.source_file_b.file_type|upper }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="light-note mt-3">
+      Run ID #{{ run.id }} &nbsp;|&nbsp; Job ID #{{ run.job.id }} &nbsp;|&nbsp; {{ run.created_at|date:"M d, Y h:i A" }}
+      &nbsp;|&nbsp; Mode: <strong>{{ run.mode }}</strong>
+    </div>
+  </section>
+
+  <!-- ── Comparison Summary ── -->
+  <section class="glass-card p-4">
+    <div class="section-title"><i class="bi bi-bar-chart-fill me-2"></i>Comparison Summary</div>
+
+    <div class="summary-grid">
+      <div class="metric">
+        <div class="metric-label">Mapped Page Pairs</div>
+        <div class="metric-value">{{ run.summary.page_mapping.mapped_pairs|default:0 }}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">KV Differences</div>
+        <div class="metric-value">{{ run.summary.kv.different|default:0 }}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Table Differences</div>
+        <div class="metric-value">{{ run.summary.tables.different|default:0 }}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Unmapped Pages (A / B)</div>
+        <div class="metric-value">
+          {{ run.summary.page_mapping.unmapped_in_a|default:0 }} /
+          {{ run.summary.page_mapping.unmapped_in_b|default:0 }}
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Per-line summary table (populated async) ── -->
+    {% if total_pairs > 0 %}
+    <div class="summary-line-wrap mt-4" id="summary-line-wrap">
+      <div id="summary-line-skeleton" class="summary-line-skeleton">
+        <div class="sk-row" style="width:60%"></div>
+        <div class="sk-row" style="width:90%"></div>
+        <div class="sk-row" style="width:75%"></div>
+      </div>
+      <table class="summary-line-table" id="summary-line-table" style="display:none;">
+        <thead>
+          <tr>
+            <th>Line · PO · Pages (A → B)</th>
+            <th class="c col-div">Total KV</th>
+            <th class="c">Matched</th>
+            <th class="c">Diff</th>
+            <th class="c">Missing</th>
+            <th class="c col-div">Total Tables</th>
+            <th class="c">Matched</th>
+            <th class="c">Diff</th>
+          </tr>
+        </thead>
+        <tbody id="summary-line-tbody"></tbody>
+        <tfoot id="summary-line-tfoot"></tfoot>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- ── Auto Page Mapping ── -->
+  {% if run.page_mappings %}
+  <section class="glass-card p-4">
+    <div class="section-title"><i class="bi bi-link-45deg me-2"></i>Auto Page Mapping</div>
+    <div class="table-wrap">
+      <table class="table table-sm table-hover mb-0">
+        <thead>
+          <tr>
+            <th>File A Page</th><th>File B Page</th>
+            <th>Score</th><th>Confidence</th><th>Matched Anchors</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for mapping in run.page_mappings %}
+          <tr>
+            <td class="mono">{{ mapping.page_a }}</td>
+            <td class="mono">{{ mapping.page_b }}</td>
+            <td>{{ mapping.score }}</td>
+            <td>{{ mapping.confidence }}%</td>
+            <td>
+              {% for anchor in mapping.matched_anchors %}
+              <span class="anchor-chip">{{ anchor.label }}: {{ anchor.a_value }}</span>
+              {% empty %}<span class="light-note">—</span>{% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- ── Per-Pair Comparison (async) ── -->
+  <section class="glass-card p-4" id="pairs-section">
+    <div class="section-title"><i class="bi bi-shuffle me-2"></i>
+      Page Pair Comparisons
+      <span class="fw-normal text-muted ms-2" style="font-size:.78rem;">
+        (<span id="pairs-loaded-count">0</span> / {{ total_pairs }})
+      </span>
+    </div>
+
+    <!-- Progress bar -->
+    <div id="pairs-progress-wrap">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <span class="light-note" id="pairs-progress-label">Loading pairs…</span>
+        <span class="light-note" id="pairs-progress-pct">0%</span>
+      </div>
+      <div class="progress" style="height:6px;">
+        <div id="pairs-progress-bar-inner"
+             class="progress-bar bg-primary"
+             role="progressbar"
+             style="width:0%">
+        </div>
+      </div>
+    </div>
+
+    <!-- Skeleton placeholder (first render) -->
+    <div id="pairs-skeleton">
+      <div class="pair-skeleton mb-3">
+        <div class="skeleton-line medium"></div>
+        <div class="skeleton-line short"></div>
+        <div class="skeleton-line" style="width:90%"></div>
+        <div class="skeleton-line medium"></div>
+      </div>
+      <div class="pair-skeleton mb-3">
+        <div class="skeleton-line medium"></div>
+        <div class="skeleton-line short"></div>
+        <div class="skeleton-line" style="width:90%"></div>
+        <div class="skeleton-line medium"></div>
+      </div>
+      <div class="pair-skeleton mb-3">
+        <div class="skeleton-line medium"></div>
+        <div class="skeleton-line short"></div>
+        <div class="skeleton-line" style="width:90%"></div>
+        <div class="skeleton-line medium"></div>
+      </div>
+    </div>
+
+    <!-- Pairs are appended here -->
+    <div id="pairs-container"></div>
+
+    <div id="pairs-done-msg" class="text-center py-3 light-note">
+      <i class="bi bi-check-circle-fill text-success me-1"></i> All {{ total_pairs }} pair(s) loaded.
+    </div>
+
+    {% if total_pairs == 0 %}
+    <div class="text-center text-muted py-4">No mapped page pairs found for this run.</div>
+    {% endif %}
+  </section>
+
+<!-- ── Unmapped Pages ── -->
+<section class="glass-card p-4">
+  <div class="section-title"><i class="bi bi-exclamation-diamond me-2"></i>Unmapped Pages</div>
+  <div class="row g-3">
+    <div class="col-md-6">
+      <div class="metric">
+        <div class="metric-label">File A Unmapped</div>
+        {% if unmapped_enriched.file_a %}
+          {% for item in unmapped_enriched.file_a %}
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="mono">{{ item.page }}</span>
+            {% if item.customer_po %}
+            <span class="anchor-chip">PO: {{ item.customer_po }}</span>
+            {% endif %}
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="light-note">None</div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="metric">
+        <div class="metric-label">File B Unmapped</div>
+        {% if unmapped_enriched.file_b %}
+          {% for item in unmapped_enriched.file_b %}
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="mono">{{ item.page }}</span>
+            {% if item.customer_po %}
+            <span class="anchor-chip">PO: {{ item.customer_po }}</span>
+            {% endif %}
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="light-note">None</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const RUN_ID      = parseInt("{{ run.id }}", 10);
+  const TOTAL_PAIRS = parseInt("{{ total_pairs }}", 10);
+  const BATCH_SIZE  = 5;
+
+  // ── DOM refs ──────────────────────────────────────────────────────────────
+  const container   = document.getElementById("pairs-container");
+  const skeleton    = document.getElementById("pairs-skeleton");
+  const progressWrap= document.getElementById("pairs-progress-wrap");
+  const progressBar = document.getElementById("pairs-progress-bar-inner");
+  const progressLbl = document.getElementById("pairs-progress-label");
+  const progressPct = document.getElementById("pairs-progress-pct");
+  const loadedCount = document.getElementById("pairs-loaded-count");
+  const doneMsg     = document.getElementById("pairs-done-msg");
+
+  // ── Summary line table refs ───────────────────────────────────────────────
+  const summaryWrap     = document.getElementById("summary-line-wrap");
+  const summarySkeleton = document.getElementById("summary-line-skeleton");
+  const summaryTable    = document.getElementById("summary-line-table");
+  const summaryTbody    = document.getElementById("summary-line-tbody");
+  const summaryTfoot    = document.getElementById("summary-line-tfoot");
+  let   summaryLineNum  = 0;
+  let   totKV = 0, totKVok = 0, totKVwarn = 0, totKVbad = 0;
+  let   totTbl = 0, totTblOk = 0, totTblWarn = 0;
+  let   isCncForm = false;
+  const templateLineGroups = {};
+  const summaryGroupRows = {};
+
+
+  if (TOTAL_PAIRS === 0) {
+    skeleton && skeleton.remove();
+    progressWrap && progressWrap.remove();
+    return;
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  function statusPill(status) {
+    const cls = status === "matched"   ? "status-matched"
+              : status === "different" ? "status-different"
+              : "status-missing";
+    const lbl = status === "matched"   ? "Matched"
+              : status === "different" ? "Different"
+              : "Missing";
+    return `<span class="status-pill ${cls}">${lbl}</span>`;
+  }
+
+  function cellClass(status, hasValue) {
+    if (status === "different" && hasValue) return " order-value-different";
+    if (status === "missing"   && !hasValue) return " order-value-missing";
+    return "";
+  }
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+      .replace(/"/g,"&quot;");
+  }
+
+
+
+  // ── Append a row to the summary line table ─────────────────────────────
+  function updateSummaryFooter() {
+    summaryTfoot.innerHTML = `
+      <tr class="slt-total-row">
+        <td style="padding:.6rem .75rem;"><span class="slt-total-label">Total · ${summaryLineNum} line${summaryLineNum > 1 ? "s" : ""}</span></td>
+        <td class="c col-div" style="padding:.6rem .75rem;"><span class="tn tn-tot">${totKV}</span></td>
+        <td class="c" style="padding:.6rem .75rem;"><span class="tn tn-ok">${totKVok}</span></td>
+        <td class="c" style="padding:.6rem .75rem;"><span class="tn tn-warn">${totKVwarn}</span></td>
+        <td class="c" style="padding:.6rem .75rem;"><span class="tn tn-bad">${totKVbad}</span></td>
+        <td class="c col-div" style="padding:.6rem .75rem;"><span class="tn tn-tot">${totTbl}</span></td>
+        <td class="c" style="padding:.6rem .75rem;"><span class="tn tn-ok">${totTblOk}</span></td>
+        <td class="c" style="padding:.6rem .75rem;"><span class="tn tn-warn">${totTblWarn}</span></td>
+      </tr>`;
+  }
+
+  function appendSummaryRow(pair) {
+    const isTemplatePair = (pair.table_rows || []).some(r => r.comparison_type === "template_line_order");
+    const kvRows    = isTemplatePair ? templateKvRows(pair.kv_rows) : (pair.kv_rows || []);
+    const kvMatched = kvRows.filter(r => r.status === "matched").length;
+    const kvDiff    = kvRows.filter(r => r.status === "different").length;
+    const kvMissing = kvRows.filter(r => r.status === "missing").length;
+    const kvTotal   = kvRows.length;
+
+    let tblMatched = 0, tblDiff = 0;
+    for (const trow of (pair.table_rows || [])) {
+      const type = trow.comparison_type;
+      const isRendered =
+        type === "size_quantity_map" ||
+        type === "semantic_order_table" ||
+        type === "template_line_order" ||
+        (isCncForm && type === "cnc_label_order_table") ||
+        (isCncForm && type === "line_item_comparison");
+      if (!isRendered) continue;
+      if (type === "size_quantity_map") {
+        const sizeOk = (trow.qty_mismatch_count||0)===0 && (trow.only_in_a_rows||0)===0 && (trow.only_in_b_rows||0)===0;
+        sizeOk ? tblMatched++ : tblDiff++;
+        if ((trow.metadata_rows||[]).length > 0) {
+          const ms = trow.metadata_summary || {};
+          ((ms.different||0)===0 && (ms.missing_in_a||0)===0 && (ms.missing_in_b||0)===0) ? tblMatched++ : tblDiff++;
+        }
+      } else if (type === "semantic_order_table") {
+        tblMatched += (trow.matched_rows    || 0);
+        tblDiff    += (trow.different_rows  || 0)
+                    + (trow.only_in_a_rows  || 0)
+                    + (trow.only_in_b_rows  || 0);
+      } else if (type === "line_item_comparison") {
+        const ls = trow.line_summary || {};
+        ((ls.different||0)===0 && (ls.only_in_a||0)===0 && (ls.only_in_b||0)===0) ? tblMatched++ : tblDiff++;
+      } else if (type === "cnc_label_order_table") {
+        ((trow.different_rows||0)===0 && (trow.only_in_a_rows||0)===0 && (trow.only_in_b_rows||0)===0) ? tblMatched++ : tblDiff++;
+      } else if (type === "template_line_order") {
+        trow.status === "matched" ? tblMatched++ : tblDiff++;
+      }
+    }
+    const tblTotal = tblMatched + tblDiff;
+
+    if (isTemplatePair) {
+      const trow = (pair.table_rows || []).find(r => r.comparison_type === "template_line_order");
+      const groupKey = templateGroupKey(pair, trow);
+
+      if (summaryGroupRows[groupKey]) {
+        // Group already exists — KV and tables frozen from first pair, only lineCount grows
+        const g = summaryGroupRows[groupKey];
+        g.lineCount++;
+        g.tr.querySelector(".slt-line-count").textContent = `(${g.lineCount} lines)`;
+      } else {
+        // First pair in this group — create row, set KV once, never touch again
+        summaryLineNum++;
+        totKV += kvTotal; totKVok += kvMatched; totKVwarn += kvDiff; totKVbad += kvMissing;
+        totTbl += tblTotal; totTblOk += tblMatched; totTblWarn += tblDiff;
+
+        const poRow = kvRows.find(r => /customer.?po|po.?no|purchase.?order/i.test(r.label || ""));
+        const poVal = poRow ? (poRow.a_value || poRow.b_value || "") : "";
+        const poBadge = poVal ? `<div class="po-badge">PO: ${esc(poVal)}</div>` : "";
+        const baseA = esc(pair.page_a.replace(/_row_\d+$/i,"").replace(/_entry_\d+$/i,""));
+        const baseB = esc(pair.page_b.replace(/_row_\d+$/i,"").replace(/_entry_\d+$/i,""));
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="slt-line">Line ${summaryLineNum}</div>${poBadge}
+            </div>
+            <div class="slt-pages" style="margin-top:4px;">
+              <span class="page-tag">${baseA}</span>
+              <span class="page-arrow">→</span>
+              <span class="page-tag">${baseB}</span>
+              <span class="light-note slt-line-count" style="font-size:.65rem;">(1 line)</span>
+            </div>
+          </td>
+          <td class="c col-div"><span class="cnt c-tot">${kvTotal}</span></td>
+          <td class="c"><span class="cnt c-ok">${kvMatched}</span></td>
+          <td class="c"><span class="cnt ${kvDiff    > 0 ? "c-warn" : "c-neu"}">${kvDiff}</span></td>
+          <td class="c"><span class="cnt ${kvMissing > 0 ? "c-bad"  : "c-neu"}">${kvMissing}</span></td>
+          <td class="c col-div"><span class="cnt c-tot cnt-tbl-tot">${tblTotal}</span></td>
+          <td class="c"><span class="cnt c-ok cnt-tbl-ok">${tblMatched}</span></td>
+          <td class="c"><span class="cnt ${tblDiff   > 0 ? "c-warn" : "c-neu"} cnt-tbl-warn">${tblDiff}</span></td>
+        `;
+        summaryTbody.appendChild(tr);
+        summaryGroupRows[groupKey] = { tr, tblMatched, tblDiff, lineCount: 1 };
+
+        if (summaryLineNum === 1) {
+          summarySkeleton && summarySkeleton.remove();
+          summaryTable.style.display = "";
+        }
+      }
+
+    } else {
+      // Non-template: one row per pair, unchanged behaviour
+      summaryLineNum++;
+      totKV += kvTotal; totKVok += kvMatched; totKVwarn += kvDiff; totKVbad += kvMissing;
+      totTbl += tblTotal; totTblOk += tblMatched; totTblWarn += tblDiff;
+
+      const poRow = kvRows.find(r => /customer.?po|po.?no|purchase.?order/i.test(r.label || ""));
+      const poVal = poRow ? (poRow.a_value || poRow.b_value || "") : "";
+      const poBadge = poVal ? `<div class="po-badge">PO: ${esc(poVal)}</div>` : "";
+      const pageATags = esc(pair.page_a).split(",").map(p => `<span class="page-tag">${p.trim()}</span>`).join("");
+      const pageBTags = esc(pair.page_b).split(",").map(p => `<span class="page-tag">${p.trim()}</span>`).join("");
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div class="slt-line">Line ${summaryLineNum}</div>${poBadge}
+          </div>
+          <div class="slt-pages" style="margin-top:4px;">
+            ${pageATags}<span class="page-arrow">→</span>${pageBTags}
+          </div>
+        </td>
+        <td class="c col-div"><span class="cnt c-tot">${kvTotal}</span></td>
+        <td class="c"><span class="cnt c-ok">${kvMatched}</span></td>
+        <td class="c"><span class="cnt ${kvDiff    > 0 ? "c-warn" : "c-neu"}">${kvDiff}</span></td>
+        <td class="c"><span class="cnt ${kvMissing > 0 ? "c-bad"  : "c-neu"}">${kvMissing}</span></td>
+        <td class="c col-div"><span class="cnt c-tot">${tblTotal}</span></td>
+        <td class="c"><span class="cnt c-ok">${tblMatched}</span></td>
+        <td class="c"><span class="cnt ${tblDiff   > 0 ? "c-warn" : "c-neu"}">${tblDiff}</span></td>
+      `;
+      summaryTbody.appendChild(tr);
+
+      if (summaryLineNum === 1) {
+        summarySkeleton && summarySkeleton.remove();
+        summaryTable.style.display = "";
+      }
+    }
+
+    updateSummaryFooter();
+  }
+
+  // ── KV table ──────────────────────────────────────────────────────────────
+  function buildKVTable(kvRows) {
+    if (!kvRows || !kvRows.length) {
+      return `<tr><td colspan="4" class="text-center text-muted py-3">No KV fields found on this page pair.</td></tr>`;
+    }
+    const sorted = [...kvRows].sort((a, b) => {
+      const aHasVal = !!(a.a_value || a.b_value);
+      const bHasVal = !!(b.a_value || b.b_value);
+      if (aHasVal === bHasVal) return 0;
+      return aHasVal ? -1 : 1;
+    });
+    return sorted.map(row => {
+      const aClass = cellClass(row.status, !!row.a_value);
+      const bClass = cellClass(row.status, !!row.b_value);
+      return `<tr>
+        <td>${esc(row.label)}</td>
+        <td class="order-value${aClass}">${esc(row.a_value || "—")}</td>
+        <td class="order-value${bClass}">${esc(row.b_value || "—")}</td>
+        <td>${statusPill(row.status)}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  function templateKvRows(kvRows) {
+    const skipFields = new Set(["line_number", "ordered_quantity", "total_quantity"]);
+    return (kvRows || []).filter(row => !skipFields.has(row.field));
+  }
+
+  function buildTemplateKvTable(kvRows) {
+    const rows = templateKvRows(kvRows);
+    if (!rows.length) {
+      return `<tr><td colspan="4" class="text-center text-muted py-3">No common KV fields found.</td></tr>`;
+    }
+    return rows.map(row => {
+      const aClass = cellClass(row.status, !!row.a_value);
+      const bClass = cellClass(row.status, !!row.b_value);
+      return `<tr>
+        <td>${esc(row.label)}</td>
+        <td class="order-value${aClass}">${esc(row.a_value || "--")}</td>
+        <td class="order-value${bClass}">${esc(row.b_value || "--")}</td>
+        <td>${statusPill(row.status)}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  function templateBasePage(pageName) {
+    return String(pageName || "")
+      .replace(/_row_\d+$/i, "")
+      .replace(/_entry_\d+$/i, "")
+      .replace(/_table_\d+$/i, "");
+  }
+
+  function templateGroupKey(pair, row) {
+    const kvSig = templateKvRows(pair.kv_rows)
+      .map(kv => `${kv.field}:${kv.a_value || ""}:${kv.b_value || ""}`)
+      .join("|");
+    return `${row.template_type || "template"}::${kvSig}`;
+  }
+
+  function ensureTemplateLineGroup(pair, row) {
+    const key = templateGroupKey(pair, row);
+    if (templateLineGroups[key]) return templateLineGroups[key];
+
+    const columns = row.columns || [];
+    const pageA = templateBasePage(pair.page_a);
+    const pageB = templateBasePage(pair.page_b);
+    const section = document.createElement("section");
+    section.className = "glass-card p-4 mb-3";
+    section.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <div class="section-title mb-1"><i class="bi bi-shuffle me-2"></i>Mapped Template Group</div>
+          <div class="pair-title">${esc(pageA)} &rarr; ${esc(pageB)}</div>
+        </div>
+      </div>
+
+      <div class="section-title"><i class="bi bi-list-check me-2"></i>KV Comparison</div>
+      <div class="table-wrap mb-4">
+        <table class="table table-sm table-hover mb-0">
+          <thead><tr><th>Field</th><th>File A</th><th>File B</th><th>Status</th></tr></thead>
+          <tbody>${buildTemplateKvTable(pair.kv_rows)}</tbody>
+        </table>
+      </div>
+
+      <hr class="section-divider">
+
+      <div class="section-title"><i class="bi bi-table me-2"></i>Table Comparison</div>
+      <div class="light-note mb-2"><strong>${esc(row.template_title || "Template Table")}:</strong></div>
+      <div class="table-wrap mb-3">
+        <table class="table table-sm table-hover mb-0">
+          <thead><tr>
+            <th rowspan="2">Line</th>
+            ${columns.map(col => `<th colspan="2">${esc(col.label)}</th>`).join("")}
+            <th rowspan="2">Differences</th>
+            <th rowspan="2">Status</th>
+          </tr>
+          <tr>
+            ${columns.map(() => `<th>File A</th><th>File B</th>`).join("")}
+          </tr></thead>
+          <tbody class="template-line-tbody"></tbody>
+        </table>
+      </div>`;
+    container.appendChild(section);
+
+    templateLineGroups[key] = {
+      section,
+      tbody: section.querySelector(".template-line-tbody"),
+      columns,
+    };
+    return templateLineGroups[key];
+  }
+
+  function appendTemplateLineOrder(pair, row) {
+    const table = ensureTemplateLineGroup(pair, row);
+    const cellsByField = {};
+    (row.cells || []).forEach(cell => { cellsByField[cell.field] = cell; });
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="mono">${esc(row.line || "")}</td>
+      ${table.columns.map(col => {
+        const cell = cellsByField[col.field] || {};
+        const aClass = cellClass(cell.status || "matched", !!cell.a_value);
+        const bClass = cellClass(cell.status || "matched", !!cell.b_value);
+        return `
+          <td class="order-value${aClass}">${esc(cell.a_value || "--")}</td>
+          <td class="order-value${bClass}">${esc(cell.b_value || "--")}</td>`;
+      }).join("")}
+      <td>${esc((row.differences || []).join(", ") || "--")}</td>
+      <td>${statusPill(row.status || "matched")}</td>`;
+    table.tbody.appendChild(tr);
+  }
+
+  // ── Table: size_quantity_map ───────────────────────────────────────────────
+  function buildSizeTable(row) {
+    const sizeRows = row.size_rows || [];
+    let sizeBody = "";
+    if (sizeRows.length) {
+      sizeBody = sizeRows.map(sr => `
+        <tr>
+          <td class="mono">${esc(sr.size)}</td>
+          <td>${esc(sr.a_qty)}</td>
+          <td>${esc(sr.b_qty)}</td>
+          <td>${statusPill(sr.status)}</td>
+        </tr>`).join("");
+    } else {
+      sizeBody = `<tr><td colspan="4" class="text-center text-muted py-2">No size data.</td></tr>`;
+    }
+
+    const metaRows = row.metadata_rows || [];
+    let metaSection = "";
+    if (metaRows.length) {
+      const sortedMeta = [...metaRows].sort((a, b) => {
+        const aHasVal = !!(a.a_value || a.b_value);
+        const bHasVal = !!(b.a_value || b.b_value);
+        if (aHasVal === bHasVal) return 0;
+        return aHasVal ? -1 : 1;
+      });
+      const metaBody = sortedMeta.map(m => {
+        const aClass = cellClass(m.status, !!m.a_value);
+        const bClass = cellClass(m.status, !!m.b_value);
+        return `<tr>
+          <td>${esc(m.label)}</td>
+          <td class="order-value${aClass}">${esc(m.a_value || "—")}</td>
+          <td class="order-value${bClass}">${esc(m.b_value || "—")}</td>
+          <td>${statusPill(m.status)}</td>
+        </tr>`;
+      }).join("");
+
+      const ms = row.metadata_summary || {};
+      const metaStatus = row.metadata_status || (ms.different > 0 ? "different" : ms.missing_in_a > 0 || ms.missing_in_b > 0 ? "missing" : "matched");
+      metaSection = `
+        <div class="col-xl-6">
+          <div class="light-note mb-2"><strong>Mapped Attribute Table:</strong></div>
+          <div class="stats-bar mb-2">
+            <div class="table-wrap">
+              <table class="table table-sm mb-0">
+                <thead><tr><th>Matched</th><th>Different</th><th>Only in A</th><th>Only in B</th><th>Status</th></tr></thead>
+                <tbody><tr>
+                  <td>${ms.matched||0}</td><td>${ms.different||0}</td>
+                  <td>${ms.missing_in_b||0}</td><td>${ms.missing_in_a||0}</td>
+                  <td>${statusPill(metaStatus)}</td>
+                </tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table table-sm table-hover mb-0">
+              <thead><tr><th>Field</th><th>File A</th><th>File B</th><th>Status</th></tr></thead>
+              <tbody>${metaBody}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    const sizeStatus = row.size_status ||
+      (!row.size_map_a || !Object.keys(row.size_map_a).length ? "missing" :
+       !row.size_map_b || !Object.keys(row.size_map_b).length ? "missing" :
+       (row.qty_mismatches && row.qty_mismatches.length) ? "different" : "matched");
+
+    return `
+      <div class="light-note mb-1"><strong>Table Page Used (A):</strong> ${esc((row.table_pages_used_a||[]).join(", "))}</div>
+      <div class="light-note mb-3"><strong>Table Page Used (B):</strong> ${esc((row.table_pages_used_b||[]).join(", "))}</div>
+      <div class="row g-3 mb-3">
+        <div class="col-xl-6">
+          <div class="light-note mb-2"><strong>Size Comparison:</strong></div>
+          <div class="stats-bar mb-2">
+            <div class="table-wrap">
+              <table class="table table-sm mb-0">
+                <thead><tr><th>Matched</th><th>Different</th><th>Only in A</th><th>Only in B</th><th>Status</th></tr></thead>
+                <tbody><tr>
+                  <td>${row.matched_rows||0}</td>
+                  <td>${row.qty_mismatch_count||0}</td>
+                  <td>${row.only_in_a_rows||0}</td>
+                  <td>${row.only_in_b_rows||0}</td>
+                  <td>${statusPill(sizeStatus)}</td>
+                </tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table table-sm table-hover mb-0">
+              <thead><tr><th>Size</th><th>File A Qty</th><th>File B Qty</th><th>Status</th></tr></thead>
+              <tbody>${sizeBody}</tbody>
+            </table>
+          </div>
+        </div>
+        ${metaSection}
+      </div>`;
+  }
+
+  // ── Table: line_item_comparison ──────────────────────────────────────────
+  function buildCncOrderTable(row) {
+    const cncRows = row.cnc_rows || [];
+    const body = cncRows.map(cr => {
+      const cells = cr.cells || [];
+      const style = cells.find(c => c.field === "style_number") || {};
+      const size = cells.find(c => c.field === "size") || {};
+      const qty = cells.find(c => c.field === "quantity") || {};
+      return `
+        <tr>
+          <td class="mono">${esc(style.a_value || "--")}</td>
+          <td class="mono">${esc(style.b_value || "--")}</td>
+          <td>${esc(size.a_value || "--")}</td>
+          <td>${esc(size.b_value || "--")}</td>
+          <td>${esc(qty.a_value || "--")}</td>
+          <td>${esc(qty.b_value || "--")}</td>
+          <td>${statusPill(cr.status)}</td>
+        </tr>`;
+    }).join("") || `<tr><td colspan="7" class="text-center text-muted py-3">No CNC order rows found.</td></tr>`;
+
+    return `
+      <div class="light-note mb-1"><strong>PO:</strong> ${esc(row.po || "")}</div>
+      <div class="light-note mb-1"><strong>Table Page Used (A):</strong> ${esc((row.table_pages_used_a || []).join(", "))}</div>
+      <div class="light-note mb-3"><strong>Table Page Used (B):</strong> ${esc((row.table_pages_used_b || []).join(", "))}</div>
+      <div class="stats-bar mb-3">
+        <div class="table-wrap">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Matched</th><th>Different</th><th>Only in A</th><th>Only in B</th><th>Status</th></tr></thead>
+            <tbody><tr>
+              <td>${row.matched_rows || 0}</td>
+              <td>${row.different_rows || 0}</td>
+              <td>${row.only_in_a_rows || 0}</td>
+              <td>${row.only_in_b_rows || 0}</td>
+              <td>${statusPill(row.status)}</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="table-wrap mb-3">
+        <table class="table table-sm table-hover mb-0">
+          <thead><tr>
+            <th>File A Style Number</th><th>File B Style Number</th>
+            <th>File A Size</th><th>File B Size</th>
+            <th>File A Quantity</th><th>File B Quantity</th><th>Status</th>
+          </tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function buildLineItemTable(row) {
+    const lineRows = row.line_rows || [];
+    const ls = row.line_summary || {};
+    const overallStatus = row.status || "matched";
+
+    const lineCardsHtml = lineRows.map(lr => {
+      const seqLabel = `Seq ${esc(lr.seq)}`;
+
+      if (!lr.in_a || !lr.in_b) {
+        const note = !lr.in_a ? "Only in File B" : "Only in File A";
+        return `
+          <div class="order-line-card">
+            <div class="order-line-head">
+              <div>
+                <div class="order-line-title">${seqLabel}</div>
+                <div class="order-line-meta">${note}</div>
+              </div>
+              <div>${statusPill("missing")}</div>
+            </div>
+          </div>`;
+      }
+
+      const cells = lr.cells || [];
+      const cellsHtml = cells.map(c => {
+        const aClass = cellClass(c.status, !!c.a_value);
+        const bClass = cellClass(c.status, !!c.b_value);
+        return `<tr>
+          <td>${esc(c.label)}</td>
+          <td class="order-value${aClass}">${esc(c.a_value || "—")}</td>
+          <td class="order-value${bClass}">${esc(c.b_value || "—")}</td>
+          <td>${statusPill(c.status)}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="4" class="text-center text-muted py-3">No fields.</td></tr>`;
+
+      return `
+        <div class="order-line-card">
+          <div class="order-line-head">
+            <div>
+              <div class="order-line-title">${seqLabel}</div>
+              <div class="order-line-meta">Line item field comparison</div>
+            </div>
+            <div>${statusPill(lr.status)}</div>
+          </div>
+          <div class="table-wrap">
+            <table class="table table-sm table-hover mb-0">
+              <thead><tr><th>Field</th><th>File A</th><th>File B</th><th>Status</th></tr></thead>
+              <tbody>${cellsHtml}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }).join("") || `<div class="light-note py-2">No line items found.</div>`;
+
+    return `
+      <div class="light-note mb-1"><strong>Table Page Used (A):</strong> ${esc((row.table_pages_used_a || []).join(", "))}</div>
+      <div class="light-note mb-3"><strong>Table Page Used (B):</strong> ${esc((row.table_pages_used_b || []).join(", "))}</div>
+      <div class="stats-bar mb-3">
+        <div class="table-wrap">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Matched</th><th>Different</th><th>Only in A</th><th>Only in B</th><th>Status</th></tr></thead>
+            <tbody><tr>
+              <td>${ls.matched || 0}</td>
+              <td>${ls.different || 0}</td>
+              <td>${ls.only_in_a || 0}</td>
+              <td>${ls.only_in_b || 0}</td>
+              <td>${statusPill(overallStatus)}</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="light-note mb-2"><strong>Line Item Comparison:</strong></div>
+      <div class="order-line-list mb-3">${lineCardsHtml}</div>`;
+  }
+
+  // ── Table: semantic_order_table ───────────────────────────────────────────
+  function buildSemanticTable(row) {
+    const orderRows = row.order_rows || [];
+    const lineCards = orderRows.map(or => {
+      const cells = (or.cells || []).filter(c => c.header !== "Line #");
+      const cellsHtml = cells.map(c => {
+        const aClass = c.status === "different" && c.a_value ? " order-value-different" : c.status === "missing" && !c.a_value ? " order-value-missing" : "";
+        const bClass = c.status === "different" && c.b_value ? " order-value-different" : c.status === "missing" && !c.b_value ? " order-value-missing" : "";
+        return `<tr>
+          <td>${esc(c.header)}</td>
+          <td class="order-value${aClass}">${esc(c.a_value||"--")}</td>
+          <td class="order-value${bClass}">${esc(c.b_value||"--")}</td>
+          <td>${statusPill(c.status)}</td>
+        </tr>`;
+      }).join("");
+
+      return `
+        <div class="order-line-card">
+          <div class="order-line-head">
+            <div>
+              <div class="order-line-title">Line #${esc(or.line_number)}</div>
+              <div class="order-line-meta">Line-by-line portrait comparison</div>
+            </div>
+            <div>${statusPill(or.status)}</div>
+          </div>
+          <div class="table-wrap">
+            <table class="table table-sm table-hover mb-0">
+              <thead><tr><th>Field</th><th>File A</th><th>File B</th><th>Status</th></tr></thead>
+              <tbody>${cellsHtml || '<tr><td colspan="4" class="text-center text-muted py-3">No cells.</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }).join("") || `<div class="table-wrap"><table class="table table-sm mb-0"><tbody>
+      <tr><td class="text-center text-muted py-3">No order table rows found.</td></tr>
+    </tbody></table></div>`;
+
+    return `
+      <div class="light-note mb-1"><strong>Table Page Used (A):</strong> ${esc((row.table_pages_used_a||[]).join(", "))}</div>
+      <div class="light-note mb-3"><strong>Table Page Used (B):</strong> ${esc((row.table_pages_used_b||[]).join(", "))}</div>
+      <div class="stats-bar mb-3">
+        <div class="table-wrap">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Matched Rows</th><th>Different Rows</th><th>Only in A</th><th>Only in B</th><th>Status</th></tr></thead>
+            <tbody><tr>
+              <td>${row.matched_rows||0}</td><td>${row.different_rows||0}</td>
+              <td>${row.only_in_a_rows||0}</td><td>${row.only_in_b_rows||0}</td>
+              <td>${statusPill(row.status)}</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="light-note mb-2"><strong>Order Table Comparison:</strong></div>
+      <div class="order-line-list mb-3">${lineCards}</div>`;
+  }
+
+  // ── Table: row_fingerprint (fallback) ─────────────────────────────────────
+  function buildFingerprintTable(row) {
+    return `
+      <div class="stats-bar mb-2">
+        <div class="table-wrap">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Matched Rows</th><th>Only in A</th><th>Only in B</th><th>Status</th></tr></thead>
+            <tbody><tr>
+              <td>${row.matched_rows||0}</td>
+              <td>${row.only_in_a_rows||0}</td>
+              <td>${row.only_in_b_rows||0}</td>
+              <td>${statusPill(row.status)}</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  // ── Render one pair ───────────────────────────────────────────────────────
+  function renderPair(pair) {
+    const templateRows = (pair.table_rows || []).filter(row => row.comparison_type === "template_line_order");
+    if (templateRows.length) {
+      templateRows.forEach(row => appendTemplateLineOrder(pair, row));
+      return;
+    }
+
+    const sig = pair.prominent_signal || {};
+    const sigHtml = sig.value ? `
+      <div class="pair-signal">
+        <span class="pair-signal-label">${esc(sig.label)}</span>
+        <span class="pair-signal-value">${esc(sig.value)}</span>
+      </div>` : "";
+
+    const anchorsHtml = (pair.matched_anchors || []).length
+      ? pair.matched_anchors.map(a => `<span class="anchor-chip">${esc(a.label)}: ${esc(a.a_value)}</span>`).join("")
+      : `<span class="light-note">No anchor overlap captured for this pair.</span>`;
+
+    const kvHtml = buildKVTable(pair.kv_rows);
+
+
+    const tableHtml = (pair.table_rows || []).map(row => {
+      if (row.comparison_type === "size_quantity_map")                          return buildSizeTable(row);
+      if (row.comparison_type === "semantic_order_table")                       return buildSemanticTable(row);
+      if (isCncForm && row.comparison_type === "cnc_label_order_table")         return buildCncOrderTable(row);
+      if (isCncForm && row.comparison_type === "line_item_comparison")          return buildLineItemTable(row);
+      return "";
+    }).join("") || "";
+
+    const el = document.createElement("section");
+    el.className = "glass-card p-4 mb-3";
+    el.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <div class="section-title mb-1"><i class="bi bi-shuffle me-2"></i>Mapped Pair</div>
+          <div class="pair-title">${esc(pair.page_a)} &rarr; ${esc(pair.page_b)}</div>
+          ${sigHtml}
+        </div>
+        <div class="text-end">
+          <div class="light-note">Confidence: <strong>${pair.confidence}%</strong></div>
+        </div>
+      </div>
+      <div class="mb-3">${anchorsHtml}</div>
+
+      <div class="section-title"><i class="bi bi-list-check me-2"></i>KV Comparison</div>
+      <div class="table-wrap mb-4">
+        <table class="table table-sm table-hover mb-0">
+          <thead><tr><th>Field</th><th>File A</th><th>File B</th><th>Status</th></tr></thead>
+          <tbody>${kvHtml}</tbody>
+        </table>
+      </div>
+
+      <hr class="section-divider">
+
+      <div class="section-title"><i class="bi bi-table me-2"></i>Table Comparison</div>
+      ${tableHtml || '<div class="light-note">No table data for this pair.</div>'}
+    `;
+    container.appendChild(el);
+  }
+
+  // ── Progress update ───────────────────────────────────────────────────────
+  function updateProgress(loaded) {
+    const pct = TOTAL_PAIRS > 0 ? Math.round((loaded / TOTAL_PAIRS) * 100) : 100;
+    progressBar.style.width = pct + "%";
+    progressPct.textContent = pct + "%";
+    loadedCount.textContent = loaded;
+    progressLbl.textContent = loaded < TOTAL_PAIRS
+      ? `Loading pairs… (${loaded} of ${TOTAL_PAIRS})`
+      : "All pairs loaded.";
+  }
+
+  // ── Main async loader ─────────────────────────────────────────────────────
+  async function loadAllPairs() {
+    let offset = 0;
+
+    while (offset < TOTAL_PAIRS) {
+      let data;
+      try {
+        const url = `/api/compare/${RUN_ID}/pairs/?offset=${offset}&limit=${BATCH_SIZE}`;
+        const resp = await fetch(url, { credentials: "same-origin" });
+        if (!resp.ok) break;
+        data = await resp.json();
+
+        if (data.mode) {                                                     // ← ADD
+          isCncForm = data.mode === "cnc_label_order_form_mapping_v1";       // ← ADD
+        }
+      } catch (e) {
+        console.error("Error loading pairs:", e);
+        break;
+      }
+
+      // Remove skeleton on first successful batch
+      if (offset === 0) skeleton.remove();
+
+      for (const pair of (data.pairs || [])) {
+        appendSummaryRow(pair);
+        renderPair(pair);
+      }
+
+      offset += (data.pairs || []).length || BATCH_SIZE;
+      updateProgress(Math.min(offset, TOTAL_PAIRS));
+
+      if (!data.has_more) break;
+
+      // Yield to browser between batches so DOM paints
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    progressWrap.remove();
+    doneMsg.style.display = "block";
+  }
+
+  if (TOTAL_PAIRS > 0) {
+    updateProgress(0);
+    loadAllPairs();
+  }
+})();
+</script>
+{% endblock %}

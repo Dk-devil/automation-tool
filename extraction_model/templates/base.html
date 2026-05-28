@@ -1,0 +1,178 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Extraction Agent{% endblock %}</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  
+  <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
+
+  <style>
+    :root {
+      --royal-blue: #0038a8;
+      --deep-navy: #001a4d;
+      --accent-cyan: #60a5fa;
+      --soft-blue: #f1f5ff;
+      --border-color: #e2e8f0;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --bg-light: #f8fafc;
+      --header-height: 72px;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg-light);
+      font-family: 'Inter', sans-serif;
+      color: var(--text-main);
+    }
+
+    /* ===== Global Navbar ===== */
+    .navbar-main {
+      min-height: var(--header-height);
+      background: var(--deep-navy);
+      color: #fff;
+      padding: 0.5rem 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+      position: sticky;
+      top: 0;
+      z-index: 1050;
+    }
+    
+    .brand-link {
+      text-decoration: none;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: opacity 0.2s;
+    }
+    
+    .brand-link:hover {
+      opacity: 0.9;
+      color: #fff;
+    }
+
+    .brand-logo {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.5px;
+      margin: 0;
+    }
+
+    .context-badge {
+      background: rgba(96,165,250,0.18);
+      color: var(--accent-cyan);
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      padding: 3px 10px;
+      border-radius: 99px;
+      border: 1px solid rgba(96,165,250,0.3);
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .user-tag {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding-left: 15px;
+      border-left: 1px solid rgba(255,255,255,0.2);
+    }
+
+    .glass-card {
+      background: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+    }
+
+    .section-title {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 800;
+      font-size: 0.75rem;
+      color: var(--royal-blue);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 1.25rem;
+    }
+
+    @media (max-width: 480px) {
+      .brand-logo { font-size: 0.9rem; }
+      .navbar-main { padding: 0.5rem 1rem; }
+    }
+  </style>
+
+  {% block extra_head %}{% endblock %}
+
+</head>
+<body>
+
+  <nav class="navbar-main">
+    <div class="d-flex align-items-center gap-2">
+      <a href="{% url 'dashboard' %}" class="brand-link">
+        <i class="bi bi-cpu fs-3 text-info"></i> 
+        <div class="brand-logo text-white">Extraction <span class="text-info">Agent</span></div>
+      </a>
+      {% block nav_badge %}{% endblock %}
+    </div>
+
+    <div class="d-flex align-items-center gap-3">
+      {% block nav_links %}
+
+        <div class="dropdown d-none d-md-inline-block">
+          <button class="btn btn-sm btn-outline-light fw-bold px-2 d-flex align-items-center gap-2"
+                  type="button" data-bs-toggle="dropdown">
+            <i class="bi bi-robot"></i> RB Automation
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2">
+            <li>
+              <a class="dropdown-item fw-semibold" href="{% url 'carter_dashboard' %}">
+                <i class="bi bi-person-gear text-primary me-2"></i> Carter
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        {% if user.is_superuser %}
+        <a href="{% url 'admin_dashboard' %}"
+           class="btn btn-sm fw-bold px-3 d-none d-sm-flex align-items-center gap-1"
+           style="border-radius:8px; background:rgba(96,165,250,0.15); color:var(--accent-cyan); border:1px solid rgba(96,165,250,0.3);">
+          <i class="bi bi-shield-lock-fill"></i> Admin
+        </a>
+        {% endif %}
+
+      {% endblock %}
+
+      <div class="user-tag text-end d-none d-sm-flex ms-2">
+<div class="fw-bold text-white" 
+     title="{{ user.username|default:'User' }}" 
+     style="font-size: 0.85rem; line-height: 1; max-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+  {{ user.username|default:"User" }}
+</div>        {% if user.is_superuser %}
+          <div style="font-size: 0.7rem; color: var(--accent-cyan); margin-top: 2px;">Superuser</div>
+        {% endif %}
+      </div>
+      <a href="{% url 'logout' %}" class="btn btn-outline-light btn-sm fw-bold px-3 ms-2" style="border-radius: 8px;">LOGOUT</a>
+    </div>
+  </nav>
+
+  {% block content %}{% endblock %}
+
+  <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
+  {% block extra_js %}{% endblock %}
+
+</body>
+</html>

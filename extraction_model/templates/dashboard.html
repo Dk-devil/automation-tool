@@ -1,0 +1,625 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Extraction Agent | System Dashboard{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ===== Main Viewport Layout ===== */
+.app-viewport { 
+    display: flex; 
+    flex-direction: column; /* Stacked on Mobile */
+    padding: 1rem; 
+    gap: 1.5rem; 
+}
+
+/* Desktop Switch (Large screens) */
+@media (min-width: 992px) {
+    .app-viewport {
+        flex-direction: row; /* Side-by-side on Desktop */
+        height: calc(100vh - var(--header-height, 72px));
+        padding: 1.5rem;
+        overflow: hidden;
+    }
+    .control-panel { 
+        width: 380px; 
+        flex-shrink: 0; 
+        overflow-y: auto;
+    }
+    .data-workspace { 
+        flex: 1; 
+        min-width: 0; 
+        display: flex;
+        flex-direction: column;
+    }
+}
+
+/* ===== Upload Area ===== */
+.upload-box {
+  border: 2px dashed #cbd5e1; 
+  background: var(--soft-blue);
+  border-radius: 16px; 
+  padding: 2.5rem 1rem; 
+  text-align: center;
+  cursor: pointer; 
+  transition: all 0.3s ease;
+}
+.upload-box:hover { 
+    border-color: var(--royal-blue); 
+    background: #eef2ff; 
+    transform: translateY(-2px); 
+}
+.upload-box i { font-size: 2.5rem; transition: transform 0.3s; }
+.upload-box:hover i { transform: scale(1.1); }
+
+.btn-royal {
+  background: var(--royal-blue); color: #fff; padding: 0.8rem;
+  font-weight: 700; border-radius: 12px; border: none;
+  transition: all 0.2s; box-shadow: 0 4px 12px rgba(0, 56, 168, 0.2);
+}
+.btn-royal:hover { background: var(--deep-navy); transform: translateY(-1px); }
+
+/* ===== Table Responsiveness ===== */
+.table-container {
+  flex: 1;
+  overflow: auto;
+  background: #fff;
+  border-radius: 0 0 20px 20px;
+}
+.table { min-width: 600px; }
+
+/* Blue top accent on data workspace card */
+/* Blue accent completely around the data workspace card */
+/* Blue accent on top and bottom of the data workspace card */
+.data-workspace .glass-card {
+  border-top: 3px solid #0038a8;
+  border-bottom: 3px solid #0038a8;
+}
+
+/* Restores the original header/footer inner radius since sides are open */
+.table-card-header {
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  background: #fff;
+  flex-shrink: 0;
+  border-radius: 20px 20px 0 0;
+}
+
+.table-card-footer {
+  flex-shrink: 0;
+  padding: 0.65rem 1rem;
+  border-top: 1px solid #f1f5f9;
+  background: #f8fafc;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0 0 20px 20px;
+}
+/* ── Search Filter ── */
+.search-filter-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  padding: 0.4rem 0.9rem;
+  flex: 1;
+  max-width: 420px;
+}
+.search-filter-wrap i { color: #94a3b8; font-size: 0.9rem; flex-shrink: 0; }
+.search-filter-wrap input {
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 0.85rem;
+  color: #334155;
+  width: 100%;
+}
+.search-filter-wrap input::placeholder { color: #94a3b8; }
+
+.badge-total {
+  background: #ffffff;
+  color: #1e293b;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.show-select {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #334155;
+  background: #fff;
+  cursor: pointer;
+  outline: none;
+}
+
+/* ── Table Headers & Rows ── */
+.table thead th {
+  position: sticky;
+  top: 0;
+  background: #f8fafc;
+  z-index: 10;
+  padding: 0.7rem 1rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 2px solid #e2e8f0;
+}
+.table tbody td {
+  padding: 0.45rem 1rem;
+  border-bottom: 1px solid #eef0f5;
+  vertical-align: middle;
+  transition: background 0.12s;
+}
+.table tbody tr:hover td { background: #f0f7ff; }
+.table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 #0038a8; }
+.table tbody tr:last-child td { border-bottom: none; }
+
+.title-primary {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 400px;
+}
+.title-secondary {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 400px;
+  margin-top: 1px;
+}
+
+/* ── File ID Badge ── */
+.file-id-badge {
+  display: inline-block;
+  background: #eff6ff;
+  color: #0038a8;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  padding: 0.18rem 0.55rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+/* ── View Pill ── */
+.view-pill {
+  color: #059669;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.3rem 0.8rem;
+  border-radius: 8px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.view-pill:hover { background: #059669; color: #fff; border-color: #059669; }
+
+/* ── Pagination ── */
+.pagination .page-link {
+  border-radius: 8px !important;
+  margin: 0 2px;
+  border: 1px solid #e2e8f0;
+  color: #0038a8;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.35rem 0.65rem;
+  line-height: 1.4;
+}
+.pagination .page-item.active .page-link {
+  background: #0038a8;
+  border-color: #0038a8;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(0, 56, 168, 0.25);
+}
+
+/* ===== Loader Overlay ===== */
+#processing-popup {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(8px);
+  z-index: 9999; display: none; align-items: center; justify-content: center;
+  color: #fff; text-align: center;
+}
+
+/* Pagination Hand Cursor */
+.pagination .page-link { cursor: pointer; }
+
+/* ===== Error Banner ===== */
+.error-banner {
+    background: #fef2f2;
+    color: #991b1b;
+    border: 1px solid #fee2e2;
+    padding: 0.75rem;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 1rem;
+    text-align: center;
+    animation: shake 0.4s ease-in-out;
+}
+
+/* A subtle shake effect to grab attention */
+@keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+}
+
+/* Turn the upload box red on error */
+.upload-box.is-invalid {
+    border-color: #ef4444 !important;
+    background: #fff5f5;
+}
+
+/* ===== Custom RB Automation Dropdown ===== */
+/* 1. Button - Flatten bottom corners when menu is open */
+.custom-dropdown-btn {
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #fff !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    border-radius: 8px !important;
+    font-size: 0.75rem !important;
+    height: 32px;
+    min-width: 130px;
+    transition: none; /* Instant transition feels more "attached" */
+    z-index: 1001; /* Stay above the menu border */
+}
+
+/* Flatten corners when active */
+.show > .custom-dropdown-btn {
+    background: var(--royal-blue) !important;
+    border-color: var(--border-color) !important;
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    border-bottom: none !important; /* Merge into the menu */
+}
+
+/* 2. Menu - Remove margin and attach to top */
+.custom-dropdown-menu {
+    margin: 0 !important; /* Eliminates the "float" */
+    padding: 0 !important;
+    min-width: 130px !important;
+    width: 130px;
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    /* Flatten top corners to meet the button */
+    border-top-left-radius: 0 !important;
+    border-top-right-radius: 0 !important;
+    border-bottom-left-radius: 8px !important;
+    border-bottom-right-radius: 8px !important;
+    box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+    overflow: hidden;
+}
+
+/* 3. Items - Slim & Compact */
+.custom-dropdown-menu .dropdown-item {
+    padding: 8px 12px !important;
+    font-size: 0.75rem !important;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.custom-dropdown-menu .dropdown-item:hover {
+    background-color: var(--soft-blue) !important;
+    color: var(--royal-blue) !important;
+}
+</style>
+{% endblock %}
+
+{% block nav_links %}
+  <div class="dropdown d-inline-block">
+    <button class="btn btn-sm fw-bold px-2 d-flex align-items-center custom-dropdown-btn" 
+            type="button" 
+            id="rbAutomationDropdown" 
+            data-bs-toggle="dropdown" 
+            aria-expanded="false"
+            data-bs-offset="0,0"> 
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-robot"></i> 
+        <span>RB Automation</span>
+      </div>
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end custom-dropdown-menu" aria-labelledby="rbAutomationDropdown">
+      <li>
+        <a class="dropdown-item" href="{% url 'carter_dashboard' %}">
+          <i class="bi bi-person-gear"></i> Carter
+        </a>
+      </li>
+    </ul>
+  </div>
+
+  {% if user.is_superuser %}
+  <a href="{% url 'admin_dashboard' %}" class="btn btn-sm fw-bold px-3 d-none d-sm-flex align-items-center gap-1"
+     style="border-radius:8px; background:rgba(96,165,250,0.15); color:var(--accent-cyan); border:1px solid rgba(96,165,250,0.3);">
+    <i class="bi bi-shield-lock-fill"></i> Admin
+  </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<main class="app-viewport">
+  <aside class="control-panel">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h2 class="section-title mb-0"><i class="bi bi-plus-circle-fill me-2"></i>Upload Files</h2>
+      <a href="{% url 'compare_dashboard' %}" class="btn btn-sm btn-outline-primary fw-bold">
+        <i class="bi bi-shuffle me-1"></i> Compare
+      </a>
+    </div>
+    <div class="glass-card p-4 mb-3">
+      <form id="uploadForm" method="post" action="{% url 'process_upload' %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label class="small fw-bold text-muted mb-2">Title (optional)</label>
+ <div class="mb-3">
+  <input 
+    class="form-control" 
+    id="archiveTitle"
+    name="title" 
+    placeholder="e.g. Q1_ARCHIVE_26" 
+    style="border-radius: 10px;"
+    maxlength="255"
+  >
+  <!-- Error / Character Counter Container -->
+  <div id="titleError" class="form-text text-danger d-none">
+    Maximum limit of 255 characters reached.
+  </div>
+</div>
+        <div class="upload-box mb-4" onclick="document.getElementById('fileInput').click()">
+          <i class="bi bi-cloud-arrow-up-fill text-primary"></i>
+          <p class="fw-bold mt-3 mb-0">Add Files</p>
+          <p class="text-muted small">Click to browse archive</p>
+          <small id="fileCountText" class="fw-bold text-primary d-block mt-2"></small>
+          <input id="fileInput" type="file" name="files" multiple hidden>
+        </div>
+
+        <div id="file-error-msg" class="error-banner" style="display: none;">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i> 
+          Please select at least one file to proceed.
+        </div>
+
+        <button type="submit" class="btn btn-royal w-100 py-3">
+          <i class="bi bi-gear-fill me-2"></i> Start Extraction
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <section class="data-workspace">
+    <h2 class="section-title"><i class="bi bi-layers-fill me-2"></i>Processed Files </h2>
+
+    <div class="glass-card d-flex flex-column overflow-hidden" style="flex: 1;">
+      <div class="table-card-header">
+        <div class="search-filter-wrap">
+          <i class="bi bi-search"></i>
+          <input id="tableSearch" placeholder="Filter by title...">
+        </div>
+        <span id="totalRecordsText" class="badge-total"></span>
+      </div>
+
+      <div class="table-container">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th class="ps-4">File ID</th>
+              <th> Title</th>
+              <th> Date</th>
+              <th class="text-end pe-4">Status</th>
+            </tr>
+          </thead>
+          <tbody id="jobsTable"></tbody>
+        </table>
+      </div>
+
+      <div class="table-card-footer">
+        <div class="d-flex align-items-center gap-2">
+          <span class="small fw-bold" style="color:#64748b;">SHOW</span>
+          <select id="pageSizeSelect" class="show-select">
+            <option value="5">5</option>
+            <option value="10">10</option>
+            <option value="15">15</option>
+            <option value="30">30</option>
+          </select>
+        </div>
+        <ul class="pagination pagination-sm mb-0" id="pagination"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="processing-popup">
+    <div class="loader-content">
+        <div class="spinner-border mb-3" role="status"></div>
+        <h2 class="fw-bold">Processing Files</h2>
+        <p class="text-info opacity-75">Extraction Agent is working, please wait...</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 1;
+let pageSize = 9;
+let searchQuery = "";
+
+const jobsTable = document.getElementById("jobsTable");
+const pagination = document.getElementById("pagination");
+const uploadForm = document.getElementById("uploadForm");
+const loader = document.getElementById("processing-popup");
+
+// =============================
+// UPLOAD LOADER
+// =============================
+const errorBanner = document.getElementById("file-error-msg");
+const uploadBox = document.querySelector(".upload-box");
+
+uploadForm.addEventListener("submit", (e) => {
+    const fileInput = document.getElementById("fileInput");
+    
+    if (fileInput.files.length === 0) {
+        e.preventDefault(); // Stop the page from switching
+        
+        // Show CSS error banner and highlight box
+        errorBanner.style.display = "block";
+        uploadBox.classList.add("is-invalid");
+        return;
+    }
+
+    // If valid, show loader
+    loader.style.display = "flex";
+});
+
+// Clean up errors as soon as the user selects a file
+document.getElementById("fileInput").onchange = e => {
+    const count = e.target.files.length;
+    document.getElementById("fileCountText").innerText = count ? `${count} Files Loaded` : "";
+    
+    if (count > 0) {
+        errorBanner.style.display = "none";
+        uploadBox.classList.remove("is-invalid");
+    }
+};
+
+// =============================
+// CORE AJAX FUNCTION
+// =============================
+function loadJobs(page = 1) {
+    currentPage = page;
+
+    fetch(`/api/dashboard/jobs/?page=${page}&page_size=${pageSize}&q=${searchQuery}`, {
+        method: "GET",
+        headers: {
+            "X-Requested-With": "XMLHttpRequest"
+        },
+        cache: "no-store" // 🚀 prevents browser caching
+    })
+    .then(response => response.json())
+    .then(data => {
+        document.getElementById("totalRecordsText").innerText =
+            `TOTAL: ${data.total_jobs || 0}`;
+
+        renderJobs(data.jobs);
+        renderPagination(data.page, data.total_pages);
+    })
+    .catch(error => {
+        console.error("AJAX Load Error:", error);
+    });
+}
+
+// =============================
+// RENDER TABLE
+function renderJobs(jobs) {
+    jobsTable.innerHTML = "";
+
+    if (!jobs || jobs.length === 0) {
+        jobsTable.innerHTML = `
+            <tr style="border: none;">
+                <td colspan="4" class="text-center text-muted py-5" style="border: none;">
+                    No records found.
+                </td>
+            </tr>`;
+        return;
+    }
+
+    jobs.forEach(job => {
+        jobsTable.innerHTML += `
+        <tr onclick="window.location='/jobs/${job.job_id}/'" style="cursor:pointer;">
+            <td class="ps-4"><span class="file-id-badge">#${job.display_id}</span></td>
+            <td>
+              <div class="title-primary">${job.title || "Untitled"}</div>
+            </td>
+            <td><span class="small text-muted">${job.created_at}</span></td>
+            <td class="text-end pe-4">
+              <div class="d-inline-flex align-items-center gap-2">
+                <span class="view-pill" onclick="event.stopPropagation(); window.location='/jobs/${job.job_id}/';">View</span>
+                <i class="bi bi-chevron-right text-muted" style="font-size:0.75rem;"></i>
+              </div>
+            </td>
+        </tr>`;
+    });
+}
+
+// =============================
+// PAGINATION
+// =============================
+function renderPagination(current, total) {
+    pagination.innerHTML = "";
+
+    if (total <= 1) return;
+
+    if (current > 1) {
+        pagination.innerHTML += `
+            <li class="page-item">
+                <a class="page-link" onclick="loadJobs(${current - 1})">‹</a>
+            </li>`;
+    }
+
+    for (let i = Math.max(1, current - 1); i <= Math.min(total, current + 1); i++) {
+        pagination.innerHTML += `
+            <li class="page-item ${i === current ? "active" : ""}">
+                <a class="page-link" onclick="loadJobs(${i})">${i}</a>
+            </li>`;
+    }
+
+    if (current < total) {
+        pagination.innerHTML += `
+            <li class="page-item">
+                <a class="page-link" onclick="loadJobs(${current + 1})">›</a>
+            </li>`;
+    }
+}
+
+// =============================
+// SEARCH & PAGE SIZE
+// =============================
+document.getElementById("tableSearch").addEventListener("input", e => {
+    searchQuery = e.target.value;
+    loadJobs(1);
+});
+
+document.getElementById("pageSizeSelect").addEventListener("change", e => {
+    pageSize = parseInt(e.target.value);
+    loadJobs(1);
+});
+
+// =============================
+// AUTO REFRESH WHEN RETURNING
+// =============================
+
+// 1️⃣ Load when page first loads
+window.addEventListener("load", () => {
+    loadJobs();
+});
+
+window.addEventListener("pageshow", function (event) {
+    if (event.persisted || window.performance.navigation.type === 2) {
+        document.getElementById("uploadForm").reset();
+
+        document.getElementById("fileCountText").innerText = "";
+        document.getElementById("file-error-msg").style.display = "none";
+        document.querySelector(".upload-box").classList.remove("is-invalid");
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,879 @@
+COMPARISON REPORT
+=================
+
+This report explains how the comparison flow works in the project, both at an
+abstract/business level and at the technical code level. The comparison system
+takes two uploaded documents, extracts structured data from each one, normalizes
+that data into common fields, maps matching pages or virtual pages, and then
+compares key-value data and table data.
+
+
+1. ABSTRACT FLOW
+----------------
+
+The comparison feature is designed to compare two business documents such as
+PDF, Excel, native Excel, converted Excel template output, or image-derived
+extraction output.
+
+At a high level, the flow is:
+
+1. User uploads exactly two files for comparison.
+2. The system extracts structured data from both files.
+3. Each extracted file is normalized into a standard page-based structure.
+4. Important fields such as PO number, line number, order item, item number,
+   style, quantity, and table metadata are converted into canonical names.
+5. The system maps pages from file A to pages from file B using anchor values.
+6. For every mapped page pair, it compares:
+   - key-value fields
+   - size and quantity tables
+   - metadata/attribute tables
+   - fallback row fingerprints when structured table matching is not possible
+7. The comparison result is stored as a ComparisonRun.
+8. Each compared page pair is stored separately as ComparisonPagePair.
+9. The detail page loads comparison pairs lazily through an API so large
+   comparisons do not overload the page.
+
+
+2. USER-FACING PURPOSE
+----------------------
+
+The comparison feature answers these questions:
+
+- Are the two uploaded documents referring to the same order or line item?
+- Which header/key-value fields match?
+- Which key-value fields are different?
+- Which fields are missing in one file?
+- Do size quantities match between the documents?
+- Do table-level attributes match?
+- Which pages could not be mapped confidently?
+- How many matched, different, missing, and unmatched values were found?
+
+
+3. MAIN VIEW FLOW
+-----------------
+
+Main file:
+
+    extraction_model/views.py
+
+Important functions:
+
+    compare_dashboard(request)
+    process_compare(request)
+    compare_detail(request, run_id)
+    api_compare_pairs(request, run_id)
+    _resolve_source_files_for_compare(job, process_result)
+    _resolve_extraction_payload_for_file(source_file, process_result)
+    _patch_size_rows(comparison_data)
+    _build_comparison_meta(source_a, source_b, extracted_a, extracted_b, ...)
+    _create_page_pairs(comparison_run, comparison_data)
+    _refresh_comparison_data_for_run(comparison_run)
+    _migrate_legacy_run(comparison_run)
+
+
+3.1 compare_dashboard(request)
+
+This view shows previous comparison runs. It reads ComparisonRun records,
+applies pagination, and renders the comparison dashboard page.
+
+
+3.2 process_compare(request)
+
+This is the main entry point when the user uploads two files for comparison.
+
+Its job is:
+
+1. Validate upload count.
+   The comparison flow expects exactly two uploaded files.
+
+2. Reject unsupported compare input.
+   ZIP comparison is rejected in the current flow.
+
+3. Create comparison logging.
+   It uses:
+
+       build_compare_log_path(...)
+       capture_compare_logs(...)
+
+4. Process the uploaded files.
+   It calls:
+
+       process_uploaded_inputs(...)
+
+   This performs extraction for each uploaded input. Depending on file type,
+   the extraction may come from PDF extraction, native Excel extraction, image
+   extraction, or converted Excel-template PDF extraction.
+
+5. Resolve source files.
+   It calls:
+
+       _resolve_source_files_for_compare(job, process_result)
+
+   This finds the two original user-uploaded files that should be compared.
+
+6. Resolve extracted payloads.
+   It calls:
+
+       _resolve_extraction_payload_for_file(source_file, process_result)
+
+   This returns the actual extraction JSON to compare.
+
+   Important behavior:
+
+   - Native Excel uses the source Excel file directly.
+   - Template Excel uses the derived PDF extraction result.
+   - PDF uses the PDF extraction result.
+   - Image uses the image extraction result.
+
+7. Compare both extraction payloads.
+   It calls:
+
+       compare_extractions(data_a, data_b, source_type_a, source_type_b)
+
+8. Patch compatibility fields.
+   It calls:
+
+       _patch_size_rows(comparison_data)
+
+   This keeps old UI expectations working where size rows are expected in a
+   particular shape.
+
+9. Build metadata.
+   It calls:
+
+       _build_comparison_meta(...)
+
+10. Save the comparison run.
+    It creates a ComparisonRun row containing summary, mode, page mappings,
+    unmapped pages, source file references, extracted file references, and meta.
+
+11. Save individual page pairs.
+    It calls:
+
+        _create_page_pairs(comparison_run, comparison_data)
+
+    This stores each compared page pair as a separate ComparisonPagePair row.
+
+12. Redirect to comparison detail page.
+
+
+3.3 compare_detail(request, run_id)
+
+This view displays a saved comparison run.
+
+Its job is:
+
+1. Load the ComparisonRun.
+2. Migrate older comparison data if needed.
+3. Refresh comparison data if stored comparison version is old.
+4. Count available ComparisonPagePair rows.
+5. Render compare_detail.html.
+
+The page itself does not need to load every comparison pair at once.
+
+
+3.4 api_compare_pairs(request, run_id)
+
+This API provides lazy loading for the comparison detail page.
+
+It accepts pagination parameters such as:
+
+    offset
+    limit
+
+The API returns a limited set of ComparisonPagePair rows. This prevents the
+browser from becoming slow when many pages or many table rows exist.
+
+
+4. CORE COMPARISON ENTRY POINT
+------------------------------
+
+Main file:
+
+    extraction_model/comparison/core.py
+
+Main function:
+
+    compare_extractions(data_a, data_b, source_type_a=None, source_type_b=None)
+
+This is the central comparison function.
+
+Its flow is:
+
+1. Build normalized pages for document A.
+
+       pages_a = _build_pages(data_a or {}, source_type=source_type_a)
+
+2. Build normalized pages for document B.
+
+       pages_b = _build_pages(data_b or {}, source_type=source_type_b)
+
+3. Merge continuation pages.
+
+       _merge_continuation_pages(...)
+
+   If adjacent pages represent the same line item, the system can merge them so
+   the comparison is done against one logical page instead of split fragments.
+
+4. Expand special Nike line-block Excel pages when applicable.
+
+       _maybe_expand_nike_line_block_excel_pages(...)
+
+5. Try split-table plugin comparison.
+
+       _maybe_run_split_table_plugin(...)
+
+   If a special split-table format is detected on both sides, this plugin can
+   return the comparison result directly.
+
+6. Map pages.
+
+       _map_pages(pages_a, pages_b)
+
+   This decides which page from A should compare against which page from B.
+
+7. Compare every mapped page pair.
+
+   For each mapped pair, it calls:
+
+       _compare_kv(page_a, page_b)
+       _compare_tables(page_a, page_b, pages_a, idx_a, pages_b, idx_b)
+
+8. Merge summaries.
+
+       _merge_summary(...)
+
+9. Return comparison data.
+
+The returned structure contains:
+
+    mode
+    summary
+    page_mappings
+    page_comparisons
+    unmapped_pages
+    kv_rows
+    table_rows
+
+
+5. PAGE BUILDING AND NORMALIZATION
+----------------------------------
+
+Main file:
+
+    extraction_model/comparison/page_builder.py
+
+Important functions:
+
+    _build_pages(doc_data, source_type=None)
+    _merge_continuation_pages(pages)
+    _build_excel_template_virtual_pages(...)
+    _page_sort_key(page)
+
+
+5.1 _build_pages(doc_data, source_type=None)
+
+This function converts raw extraction output into normalized page objects.
+
+It reads these sections from extraction JSON:
+
+    page_wise
+    pdf_kv_pairs
+    tables_json
+    pdf_tables
+
+Each normalized page contains:
+
+    page_key
+    display_page
+    source_type
+    kv_display
+    kv_normalized
+    kv_raw_keys
+    anchor_values
+    tables
+    comparison_template
+
+The function also handles virtual pages.
+
+Virtual pages are created when one physical page contains multiple meaningful
+tables or multiple logical order sections. For example, an Excel template may
+contain several order blocks in one worksheet. The comparison system may split
+those blocks into separate logical pages so matching becomes more accurate.
+
+
+5.2 Key-value normalization
+
+Raw extracted labels can differ between files. For example:
+
+    Customer PO No
+    Customer PO#
+    PO Number
+    Purchase Order #
+
+These may all represent the same meaning. The comparison flow canonicalizes
+them into a common field name before comparing.
+
+This is handled mostly by:
+
+    _canonical_field_for_key(...)
+    _normalize_field_value(...)
+
+
+5.3 Anchor values
+
+Anchor values are fields used to map pages between document A and document B.
+Examples include:
+
+    customer_po_no
+    line_number
+    ordered_item
+    item_number
+    style
+    total_quantity
+    ordered_quantity
+
+The page builder collects these values into:
+
+    anchor_values
+
+The page mapper then uses these anchors to decide which pages belong together.
+
+
+5.4 _merge_continuation_pages(pages)
+
+This merges continuation pages when they are really part of the same logical
+record. A common example is a table that continues onto the next page but still
+belongs to the same line number.
+
+
+6. FIELD RULES
+--------------
+
+Main file:
+
+    extraction_model/comparison/field_rules.py
+
+Important functions:
+
+    _canonical_field_for_key(raw_key, raw_value=None)
+    _normalize_field_value(field, value)
+    _is_valid_priority_value(field, normalized_value)
+    _canonical_table_meta_field(label)
+
+Important constants:
+
+    CANONICAL_FIELD_ALIASES
+    FIELD_LABELS
+    ANCHOR_WEIGHTS
+    PROMINENT_PAIR_SIGNAL_FIELDS
+    PRIORITY_FIELD_VALIDATORS
+    PRIORITY_FIELDS_SET
+
+
+6.1 _canonical_field_for_key(raw_key, raw_value=None)
+
+This converts raw extracted keys into canonical comparison fields.
+
+Example:
+
+    "Customer PO No"       -> customer_po_no
+    "PO Number"            -> customer_po_no
+    "P.O. #"               -> customer_po_no
+    "Ordered Qty"          -> ordered_quantity
+    "Item Number"          -> item_number
+
+It also has special handling for cases where a value contains embedded order or
+item identifiers.
+
+
+6.2 _normalize_field_value(field, value)
+
+This normalizes the value before comparison.
+
+Examples of normalization:
+
+- trim whitespace
+- remove repeated spaces
+- normalize case where appropriate
+- normalize numbers
+- normalize quantities
+- normalize field-specific formats
+
+This prevents false differences caused only by formatting.
+
+
+6.3 _canonical_table_meta_field(label)
+
+This maps table labels into canonical metadata fields. This is used when table
+attributes are compared, such as style/material, part number, color, size range,
+fit, description, or other order-table metadata.
+
+
+7. PAGE MAPPING
+---------------
+
+Main file:
+
+    extraction_model/comparison/page_mapper.py
+
+Important functions:
+
+    _map_pages(pages_a, pages_b)
+    _score_page_pair(page_a, page_b)
+    _extract_pair_signal_value(page)
+    _build_pair_signal(page_a, page_b)
+
+
+7.1 _score_page_pair(page_a, page_b)
+
+This function calculates how strongly one page from A matches one page from B.
+
+It compares anchor values from both pages. If both pages share strong anchors,
+the score increases.
+
+The weights come from:
+
+    ANCHOR_WEIGHTS
+
+For example, matching customer PO or line number may be more important than a
+weak descriptive field.
+
+There is also partial matching for item-like fields such as:
+
+    ordered_item
+    item_number
+
+If a long item value has a matching prefix, the function can give partial
+credit.
+
+
+7.2 _map_pages(pages_a, pages_b)
+
+This function builds all possible page pairs, scores them, sorts them by match
+quality, and greedily selects the best non-conflicting page matches.
+
+The result contains:
+
+    mappings
+    unmapped_a
+    unmapped_b
+
+A mapped pair means the system believes page A and page B represent the same
+logical business section.
+
+
+7.3 Prominent signal
+
+The mapper also builds a prominent signal. This is a human-readable clue that
+helps explain why two pages were paired.
+
+Functions used:
+
+    _extract_pair_signal_value(page)
+    _build_pair_signal(page_a, page_b)
+
+
+8. KEY-VALUE COMPARISON
+-----------------------
+
+Main file:
+
+    extraction_model/comparison/comparator.py
+
+Important function:
+
+    _compare_kv(page_a, page_b)
+
+This compares normalized key-value fields from one mapped page pair.
+
+The function compares the union of fields from both pages.
+
+Possible statuses include:
+
+    matched
+    different
+    missing_in_a
+    missing_in_b
+    cross_key_matched
+
+Meaning:
+
+    matched
+        Both files have the field and the normalized values are equal.
+
+    different
+        Both files have the field, but normalized values differ.
+
+    missing_in_a
+        File B has the value but file A does not.
+
+    missing_in_b
+        File A has the value but file B does not.
+
+    cross_key_matched
+        The value matched even though it may have appeared under a different
+        raw key before canonical normalization.
+
+The output contains row-level comparison data and a summary count.
+
+
+9. TABLE COMPARISON
+-------------------
+
+Main file:
+
+    extraction_model/comparison/comparator.py
+
+Important functions:
+
+    _compare_tables(page_a, page_b, pages_a, idx_a, pages_b, idx_b)
+    _extract_size_qty_map(...)
+    _extract_horizontal_size_qty_map(...)
+    _extract_table_meta_map(...)
+    _build_size_rows(...)
+    _build_attribute_compare_maps(...)
+    _tables_for_size_compare(...)
+    _row_fingerprint(...)
+
+
+9.1 _compare_tables(...)
+
+This is the main table comparison function.
+
+It first checks whether the tables can be compared as size/quantity data or
+metadata/attribute data.
+
+If size quantities or metadata are detected, it uses structured comparison.
+
+If structured comparison is not possible, it falls back to row fingerprint
+comparison.
+
+
+9.2 Size quantity comparison
+
+The system extracts size-to-quantity maps from tables.
+
+Example:
+
+    S  -> 440
+    M  -> 1295
+    L  -> 900
+
+Then it compares the maps between A and B.
+
+Possible results:
+
+    matched size quantity
+    different size quantity
+    missing size in A
+    missing size in B
+
+The result includes:
+
+    size_rows
+    size_status
+    qty_mismatches
+
+
+9.3 Metadata comparison
+
+The system extracts table metadata such as item attributes. These are compared
+field by field.
+
+The result includes:
+
+    metadata_rows
+    metadata_status
+    metadata_summary
+
+
+9.4 Row fingerprint fallback
+
+If the system cannot understand the table as a size table or metadata table, it
+uses row fingerprint comparison.
+
+Function used:
+
+    _row_fingerprint(...)
+
+This creates a normalized signature for each row. The system then compares row
+counts between A and B.
+
+This is less semantic than size comparison, but it is useful when table shape is
+unknown.
+
+
+10. SPLIT TABLE PLUGIN
+----------------------
+
+Main file:
+
+    extraction_model/comparison/split_plugin.py
+
+Important function:
+
+    _maybe_run_split_table_plugin(pages_a, pages_b)
+
+This handles special split order-table layouts. If both files match the
+split-plugin format, the plugin can run a specialized comparison and return the
+final comparison result directly.
+
+This path is useful when a standard page/table comparison would not understand
+the document structure accurately enough.
+
+
+11. NIKE LINE BLOCK HANDLING
+----------------------------
+
+Main file:
+
+    extraction_model/comparison/nike_line_blocks.py
+
+Important function:
+
+    _maybe_expand_nike_line_block_excel_pages(reference_pages, candidate_pages)
+
+This handles Nike-style line-block Excel pages. In some Excel files, multiple
+line items are stored in one page or worksheet block. This function expands
+those blocks into logical comparison pages so each line can be mapped and
+compared separately.
+
+
+12. DATABASE MODELS USED
+------------------------
+
+Main model file:
+
+    extraction_model/models.py
+
+Important models:
+
+    ComparisonRun
+    ComparisonPagePair
+
+
+12.1 ComparisonRun
+
+This stores one full comparison job.
+
+Important data stored:
+
+    user
+    job
+    source_file_a
+    source_file_b
+    extracted_file_a
+    extracted_file_b
+    mode
+    summary
+    page_mappings
+    unmapped_pages
+    meta
+    comparison_data
+
+The comparison_data field may keep legacy/full comparison JSON, while the newer
+page pair data is stored separately in ComparisonPagePair.
+
+
+12.2 ComparisonPagePair
+
+This stores one mapped page-pair comparison.
+
+Important data stored:
+
+    run
+    pair_index
+    page_a
+    page_b
+    score
+    confidence
+    prominent_signal
+    matched_anchors
+    kv_rows
+    kv_summary
+    table_rows
+    table_summary
+
+This table supports lazy loading in the comparison detail page.
+
+
+13. COMPARISON RESULT STRUCTURE
+-------------------------------
+
+The main comparison output from compare_extractions(...) contains:
+
+    mode
+        Name/version of comparison mode.
+
+    summary
+        Overall comparison summary for key-values, tables, and page mapping.
+
+    page_mappings
+        Details of which page from A was matched with which page from B.
+
+    page_comparisons
+        Per-page comparison results.
+
+    unmapped_pages
+        Pages from A or B that could not be matched.
+
+    kv_rows
+        Flattened key-value comparison rows.
+
+    table_rows
+        Flattened table comparison rows.
+
+
+14. LAZY LOADING IN DETAIL PAGE
+-------------------------------
+
+The comparison detail page does not need to render all comparison rows at once.
+Instead, it uses:
+
+    api_compare_pairs(request, run_id)
+
+This API returns page pairs in chunks.
+
+Benefits:
+
+- Faster initial page load.
+- Better browser performance.
+- Large comparison runs remain usable.
+- The backend can paginate ComparisonPagePair rows.
+
+
+15. HOW NATIVE EXCEL FITS INTO COMPARISON
+-----------------------------------------
+
+Native Excel extraction now returns data in a shape similar to PDF extraction.
+This means comparison can treat native Excel, PDF, and converted Excel template
+results through the same comparison pipeline.
+
+Native Excel extraction gives:
+
+    page_wise
+    pdf_kv_pairs
+    tables_json
+    pdf_tables
+    full_text
+    pdf_full_text
+
+The comparison code does not need to know every detail of how the file was
+extracted. It only needs the normalized extraction payload.
+
+
+16. IMPORTANT TECHNICAL POINTS
+------------------------------
+
+1. Comparison is not simple text comparison.
+   It uses canonical fields, normalized values, page mapping, and semantic table
+   comparison.
+
+2. Page mapping is anchor-based.
+   It does not blindly compare page 1 with page 1. It scores pages using values
+   such as PO number, line number, order item, and quantity.
+
+3. Table comparison has multiple modes.
+   The system first tries meaningful size/quantity and metadata comparison. If
+   that is not possible, it falls back to row fingerprint comparison.
+
+4. Special document layouts are supported.
+   Split-plugin and Nike line-block logic handle layouts that do not compare
+   well through generic table matching.
+
+5. Output is saved in normalized database rows.
+   ComparisonRun stores the run-level result, and ComparisonPagePair stores each
+   page-pair result for lazy loading.
+
+6. Native Excel can participate directly.
+   Native Excel is extracted directly and then passed into the same comparison
+   engine as other document types.
+
+
+17. FUNCTION SUMMARY BY MODULE
+------------------------------
+
+extraction_model/views.py
+
+    compare_dashboard
+    process_compare
+    compare_detail
+    api_compare_pairs
+    _resolve_source_files_for_compare
+    _resolve_extraction_payload_for_file
+    _patch_size_rows
+    _build_comparison_meta
+    _create_page_pairs
+    _refresh_comparison_data_for_run
+    _migrate_legacy_run
+
+
+extraction_model/comparison/core.py
+
+    compare_extractions
+    _merge_summary
+
+
+extraction_model/comparison/page_builder.py
+
+    _build_pages
+    _merge_continuation_pages
+    _build_excel_template_virtual_pages
+    _page_sort_key
+
+
+extraction_model/comparison/page_mapper.py
+
+    _map_pages
+    _score_page_pair
+    _extract_pair_signal_value
+    _build_pair_signal
+
+
+extraction_model/comparison/comparator.py
+
+    _compare_kv
+    _compare_tables
+    _collect_mapped_kv
+    _extract_size_qty_map
+    _extract_horizontal_size_qty_map
+    _extract_table_meta_map
+    _build_size_rows
+    _build_attribute_compare_maps
+    _tables_for_size_compare
+    _row_fingerprint
+
+
+extraction_model/comparison/field_rules.py
+
+    _canonical_field_for_key
+    _normalize_field_value
+    _is_valid_priority_value
+    _canonical_table_meta_field
+
+
+extraction_model/comparison/split_plugin.py
+
+    _maybe_run_split_table_plugin
+
+
+extraction_model/comparison/nike_line_blocks.py
+
+    _maybe_expand_nike_line_block_excel_pages
+
+
+18. FINAL SUMMARY
+-----------------
+
+The comparison system works as a structured document comparison engine.
+
+It does not only compare raw text. It first converts both extracted files into a
+common page model, normalizes field names and values, maps related pages using
+anchors, compares key-value fields, compares tables semantically where possible,
+falls back to row fingerprints where needed, and stores the result in database
+models designed for lazy loading and detailed review.
+
+This makes the comparison flow suitable for mixed document inputs such as PDF,
+native Excel, template Excel converted to PDF, and image-derived extraction
+results.
